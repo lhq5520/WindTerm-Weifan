@@ -79,11 +79,12 @@ Status as of 2026-12-26. "Verified" means covered by automated tests on Linux x8
 - [ ] **macOS signing and notarization:** needs a Developer ID certificate and a notarytool
       profile; run `tools/package/package-macos.sh` with `WT_CODESIGN_IDENTITY` and
       `WT_NOTARY_PROFILE`, then test the DMG on a second Mac (Gatekeeper).
-- [ ] **Windows:** build with MSVC, run the tests (ConPTY tests exist but have only been
-      compile-checked with mingw-w64), test the app, sign with signtool.
-- [ ] **Green CI on GitHub:** in the runs up to 2026-11-01 the Linux jobs passed; macOS, MSVC and
-      mingw-w64 failed. Fixes that still need a run: `macos-15` runner, vcpkg `builtin-baseline`,
-      Windows 10 1809 API level for ConPTY, macOS test expectations.
+- [ ] **Windows:** MSVC builds and runs the ConPTY, library and `cmd.exe` GUI tests in CI. Still to
+      do: try the app on a real Windows machine and sign it with signtool.
+- [ ] **Green CI on GitHub:** Linux (GCC, ASan/UBSan, packages) and mingw-w64 pass. The last MSVC
+      test failures and the macOS crash (Xcode 16 miscounting `Json` as trivially relocatable) are
+      fixed and need a run; macOS arm64 runners are often short, so that job may be cancelled
+      without having started.
 - [ ] **Distribution packages:** `packaging/` has an RPM spec, a PKGBUILD and a Flatpak manifest,
       and the AppStream metainfo validates, but none of them has been built with `rpmbuild`,
       `makepkg` or `flatpak-builder` yet (not available on the build machine).
