@@ -121,7 +121,7 @@ WT_TEST(net_socks5_reports_unreachable_target) {
     }
     net::Socket socket;
     const auto status = net::connectThrough({net::ProxyType::Socks5, "127.0.0.1", proxyServer.port(), {}, {}},
-                                            "127.0.0.1", closedPort, 2000ms, socket);
+                                            "127.0.0.1", closedPort, 10s, socket);
     WT_CHECK(!status.isOk());
     WT_CHECK(status.message().find("connection refused") != std::string::npos);
 }

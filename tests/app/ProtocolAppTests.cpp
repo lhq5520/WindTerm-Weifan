@@ -363,8 +363,12 @@ private Q_SLOTS:
         settings.confirmCloseRunning = false;
         context->setSettings(settings);
         MainWindow::Options options;
+#ifdef Q_OS_WIN
+        options.session.program = QStringLiteral("cmd.exe"); // waits for input
+#else
         options.session.program = QStringLiteral("/bin/sh");
         options.session.arguments = {QStringLiteral("-c"), QStringLiteral("exec sleep 60")};
+#endif
         MainWindow window(options, context);
         QVERIFY(window.start());
         window.show();
