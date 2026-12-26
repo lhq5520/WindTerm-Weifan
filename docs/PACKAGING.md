@@ -54,8 +54,9 @@ tools/package/package-macos.sh --universal  # universal2 (needs universal depend
 
 Steps performed: build + tests (`macos-arm64` preset), `macdeployqt` (bundles Qt frameworks and
 plugins, plus libssh2/libcrypto), architecture check with `lipo`, signing of every nested dylib,
-plugin and framework and then the bundle with the hardened runtime
-(`app/resources/macos/entitlements.plist`), `codesign --verify --deep --strict`, a compressed DMG
+plugin and framework and then the bundle (`app/resources/macos/entitlements.plist`; the hardened
+runtime is on only with a real identity, because its library validation rejects ad-hoc signed
+libraries), `codesign --verify --deep --strict`, a start of the bundled app, a compressed DMG
 with an `/Applications` link, and — when configured — notarization and stapling.
 
 Signing and notarization are controlled by environment variables:
@@ -70,9 +71,12 @@ After notarization the script runs `stapler validate` and `spctl --assess`. In C
 certificate through the runner keychain and set the `MACOS_CODESIGN_IDENTITY` /
 `MACOS_NOTARY_PROFILE` secrets.
 
-**Not yet verified:** this script has not been run on real Apple hardware in this repository's
-history (it was written and linted on Linux). The first run on a Mac — and on the `macos-15` CI
-runner — is the outstanding check, together with a manual test of the app on Apple Silicon.
+The script has been run on Apple Silicon with an ad-hoc signature (2026-12-26) and the bundled app
+starts. **Not yet verified:** Developer ID signing, notarization, and the DMG on a second Mac.
+
+**Minimum macOS version:** Homebrew's libraries are built for the macOS version of the build machine,
+so a DMG made with them only runs on that version or later, although the app itself targets macOS
+12. For releases, use Qt, OpenSSL and libssh2 built for the older target.
 
 ## Windows
 

@@ -61,8 +61,10 @@ if [[ $preset == macos-arm64 ]]; then
 fi
 
 # Sign inside-out: dylibs, plugins and frameworks first, then the app bundle.
+# An ad-hoc signature has no team id, so the hardened runtime's library validation would refuse to
+# load the bundled Qt and libssh2: it is only enabled with a real identity.
 sign() {
-    codesign --force --timestamp=none --options runtime --sign "$identity" "$@"
+    codesign --force --timestamp=none --sign "$identity" "$@"
 }
 if [[ $identity != - ]]; then
     sign() { codesign --force --timestamp --options runtime --sign "$identity" "$@"; }
@@ -75,6 +77,8 @@ while IFS= read -r -d '' framework; do
 done < <(find "$app/Contents/Frameworks" -maxdepth 1 -name '*.framework' -print0 2>/dev/null)
 sign --entitlements "$entitlements" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
+# A valid signature does not mean that the app starts (library validation, missing libraries).
+"$app/Contents/MacOS/WindTerm-Weifan" --version
 
 version="$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' "$root/CMakeLists.txt" | head -1)"
 arch_suffix="$([[ $preset == macos-universal ]] && echo universal || echo arm64)"
