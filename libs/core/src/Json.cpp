@@ -405,6 +405,10 @@ bool Json::contains(std::string_view key) const {
     return isObject() && std::get<Object>(m_value).count(key) > 0;
 }
 
+bool operator==(const Json& a, const Json& b) {
+    return a.m_value == b.m_value;
+}
+
 std::string Json::dump(int indent) const {
     std::string out;
     dumpTo(out, indent, 0);

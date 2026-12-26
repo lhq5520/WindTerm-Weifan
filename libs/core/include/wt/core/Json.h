@@ -69,7 +69,10 @@ public:
     // if `error` is given, a message with the byte offset.
     static std::optional<Json> parse(std::string_view text, std::string* error = nullptr);
 
-    friend bool operator==(const Json&, const Json&) = default;
+    // Not "= default": that makes clang 19 (Xcode 16) instantiate
+    // std::pair<const std::string, Json> too early. libc++ then takes Json for trivially
+    // relocatable and grows arrays with memcpy, which breaks the maps inside the elements.
+    friend bool operator==(const Json& a, const Json& b);
 
 private:
     void dumpTo(std::string& out, int indent, int depth) const;

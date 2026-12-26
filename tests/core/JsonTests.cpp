@@ -68,6 +68,23 @@ WT_TEST(json_builds_documents) {
     WT_CHECK_EQ(Json(std::string("\x01")).dump(), std::string("\"\\u0001\""));
 }
 
+WT_TEST(json_arrays_of_objects_survive_growing) {
+    Json list = Json::array();
+    std::string expected = "[";
+    for (int i = 0; i < 20; ++i) {
+        Json item;
+        item["name"] = "n" + std::to_string(i);
+        item["value"] = i;
+        list.push(std::move(item));
+        expected += std::string(i ? "," : "") + "{\"name\":\"n" + std::to_string(i) + "\",\"value\":" + std::to_string(i) + "}";
+    }
+    WT_CHECK_EQ(list.dump(), expected + "]");
+    const Json copy = list;
+    WT_CHECK(copy == list);
+    list.push(Json());
+    WT_CHECK(!(copy == list));
+}
+
 WT_TEST(json_rejects_malformed_input) {
     std::string error;
     WT_CHECK(!Json::parse("{", &error));
