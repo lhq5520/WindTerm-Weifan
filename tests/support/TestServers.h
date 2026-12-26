@@ -200,7 +200,7 @@ private:
                 return false;
             }
             std::string user(static_cast<std::uint8_t>(version[1]), '\0');
-            char plen;
+            char plen = 0;
             if (!s.receiveExact(user.data(), user.size()) || !s.receiveExact(&plen, 1)) {
                 return false;
             }
@@ -231,7 +231,7 @@ private:
     bool httpHandshake(net::Socket& s, std::string& host, std::uint16_t& port) {
         std::string header;
         while (header.find("\r\n\r\n") == std::string::npos && header.size() < 8192) {
-            char c;
+            char c = 0;
             if (!s.receiveExact(&c, 1)) {
                 return false;
             }

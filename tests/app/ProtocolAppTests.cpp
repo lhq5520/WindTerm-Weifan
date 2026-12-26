@@ -428,8 +428,11 @@ private Q_SLOTS:
         QVERIFY(dialog.problems().isEmpty());
     }
 
-#ifndef _WIN32
+    // (moc does not evaluate _WIN32 with MSVC, so the slots exist on every platform.)
     void serialSessionExchangesData() {
+#ifdef _WIN32
+        QSKIP("needs a pseudo-terminal as the serial device");
+#else
         PtyPair device;
         QVERIFY(!device.slave.empty());
         SerialBackend::Options options;
@@ -452,9 +455,13 @@ private Q_SLOTS:
         QString error;
         QVERIFY2(backend->reconfigure(line, &error), qPrintable(error));
         QCOMPARE(backend->options().line.baudRate, 9600);
+#endif
     }
 
     void serialDeviceDisappearsAndComesBack() {
+#ifdef _WIN32
+        QSKIP("needs a pseudo-terminal as the serial device");
+#else
         // A stable name (like /dev/serial/by-id/...) that is re-pointed when the "device" returns.
         QTemporaryDir dir;
         const std::string link = dir.filePath(QStringLiteral("ttyBoard")).toStdString();
@@ -481,9 +488,13 @@ private Q_SLOTS:
         session.sendText(QStringLiteral("x"));
         std::string received;
         QTRY_VERIFY_WITH_TIMEOUT((received += second.drain(), received == "x"), 5000);
+#endif
     }
 
     void serialDeviceGoneWithoutReconnectFinishes() {
+#ifdef _WIN32
+        QSKIP("needs a pseudo-terminal as the serial device");
+#else
         auto device = std::make_unique<PtyPair>();
         SerialBackend::Options options;
         options.line.device = device->slave;
@@ -495,16 +506,20 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(session.hasFinished(), 5000);
         QCOMPARE(finished.count(), 1);
         QVERIFY(allText(session).contains(QStringLiteral("disconnected")));
+#endif
     }
 
     void serialOpenFailureIsReported() {
+#ifdef _WIN32
+        QSKIP("needs a pseudo-terminal as the serial device");
+#else
         TerminalSession session;
         SerialBackend::Options options;
         options.line.device = "/dev/does-not-exist-wt";
         QVERIFY(!session.start(std::make_unique<SerialBackend>(options)));
         QVERIFY(session.errorString().contains(QStringLiteral("does-not-exist")));
-    }
 #endif
+    }
 };
 
 QTEST_MAIN(ProtocolAppTests)
