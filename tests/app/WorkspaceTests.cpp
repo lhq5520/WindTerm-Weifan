@@ -44,6 +44,11 @@ bool screenContains(const TerminalSession& session, const char* text) {
     return session.terminal().screenText().find(text) != std::string::npos;
 }
 
+// Long paths (macOS temporary directories) wrap in narrow panes.
+QString unwrappedScreen(const TerminalSession& session) {
+    return QString::fromStdString(session.terminal().screenText()).remove(QLatin1Char('\n'));
+}
+
 QPoint cellCenter(const TerminalWidget& widget, int row, int column) {
     const QSize cell = widget.cellSize();
     return {column * cell.width() + cell.width() / 2, row * cell.height() + cell.height() / 2};
@@ -165,7 +170,7 @@ private Q_SLOTS:
         TerminalPane* pane = window->splitActive(Qt::Horizontal);
         QTRY_VERIFY_WITH_TIMEOUT(pane->session()->isRunning(), 5000);
         pane->session()->sendBytes("pwd\r");
-        QTRY_VERIFY_WITH_TIMEOUT(screenContains(*pane->session(), work.path().toUtf8().constData()), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(unwrappedScreen(*pane->session()).contains(work.path()), 5000);
     }
 
     void searchHighlightsAndSteps() {

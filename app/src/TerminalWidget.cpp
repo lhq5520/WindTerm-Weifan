@@ -579,6 +579,7 @@ void TerminalWidget::paintEvent(QPaintEvent* event) {
         const int y = row * m_cellHeight;
         if (line->size == LineSize::Normal) {
             drawLine(painter, *line, y, top + row, selection, highlights);
+            drawPlaceholders(painter, *line, y);
             continue;
         }
         // DECDWL / DECDHL: draw the line at twice the width (and height), clipped to its row.
@@ -588,6 +589,7 @@ void TerminalWidget::paintEvent(QPaintEvent* event) {
         painter.translate(0, line->size == LineSize::DoubleHeightBottom ? y - m_cellHeight : y);
         painter.scale(2.0, doubleHeight ? 2.0 : 1.0);
         drawLine(painter, *line, 0, top + row, selection, highlights);
+        drawPlaceholders(painter, *line, 0);
         painter.restore();
     }
     drawImages(painter, images, top, firstRow, lastRow, false);
@@ -604,7 +606,8 @@ void TerminalWidget::pruneImageCache(const std::vector<const Terminal::Image*>& 
     for (auto it = m_imageCache.begin(); it != m_imageCache.end();) {
         const bool shown = std::any_of(images.begin(), images.end(),
                                        [&](const Terminal::Image* image) { return image->bitmap.get() == it.key(); });
-        it = shown && !it->source.expired() ? std::next(it) : m_imageCache.erase(it);
+        const bool kept = shown || m_session->terminal().hasVirtualPlacement(static_cast<const Bitmap*>(it.key()));
+        it = kept && !it->source.expired() ? std::next(it) : m_imageCache.erase(it);
     }
 }
 
@@ -638,6 +641,23 @@ void TerminalWidget::drawImages(QPainter& painter, const std::vector<const Termi
         painter.drawImage(target, cachedImage(image->bitmap), source);
     }
     painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
+}
+
+void TerminalWidget::drawPlaceholders(QPainter& painter, const Line& line, int y) const {
+    for (const Terminal::PlaceholderRun& run : m_session->terminal().placeholderRuns(line)) {
+        // The image is fitted into the placement's cells, centred, keeping its aspect ratio; the
+        // run shows the part of it that falls on its cells.
+        const QSizeF box(run.placementColumns * m_cellWidth, run.placementRows * m_cellHeight);
+        const QSizeF size = QSizeF(run.bitmap->width, run.bitmap->height).scaled(box, Qt::KeepAspectRatio);
+        const QPointF origin((run.column - run.imageColumn) * m_cellWidth, y - run.imageRow * m_cellHeight);
+        const QRectF target(origin + QPointF((box.width() - size.width()) / 2, (box.height() - size.height()) / 2), size);
+        painter.save();
+        painter.setClipRect(QRect(run.column * m_cellWidth, y, run.columns * m_cellWidth, m_cellHeight),
+                            Qt::IntersectClip);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, size != QSizeF(run.bitmap->width, run.bitmap->height));
+        painter.drawImage(target, cachedImage(run.bitmap), QRectF(0, 0, run.bitmap->width, run.bitmap->height));
+        painter.restore();
+    }
 }
 
 void TerminalWidget::drawLine(QPainter& painter, const Line& line, int y, std::int64_t absoluteRow,
@@ -733,7 +753,7 @@ void TerminalWidget::drawLine(QPainter& painter, const Line& line, int y, std::i
         QString text;
         for (int i = col; i < end; ++i) {
             const Cell& c = line.cells[static_cast<std::size_t>(i)];
-            if (c.width != 0) {
+            if (c.width != 0 && !term.isPlaceholder(c)) {
                 text += cellString(term, c);
             }
         }
@@ -842,7 +862,7 @@ void TerminalWidget::drawCursor(QPainter& painter) const {
     switch (cursor.shape) {
     case CursorShape::Block:
         painter.fillRect(rect, cursorColor);
-        if (cell.width != 0 && cell.ch != U' ') {
+        if (cell.width != 0 && cell.ch != U' ' && !term.isPlaceholder(cell)) {
             painter.setFont(m_fonts[cell.attributes.has(Bold) ? 1 : 0]);
             painter.setPen(background);
             painter.drawText(QPointF(x, y + m_ascent), cellString(term, cell));

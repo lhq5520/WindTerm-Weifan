@@ -99,6 +99,10 @@ public:
             *reason = "cannot write sshd_config";
             return false;
         }
+        // OpenSSH >= 9.8 blocks an address for a while after failed logins, which these tests cause on
+        // purpose. Older versions do not know the option.
+        const std::string noPenalties = "PerSourcePenalties=no";
+        const bool hasPenalties = run(m_sshd + " -t -f " + m_dir + "/sshd_config -o " + noPenalties);
         m_pid = ::fork();
         if (m_pid == 0) {
             const std::string log = m_dir + "/sshd.log";
@@ -106,7 +110,8 @@ public:
                 ::_exit(126);
             }
             const std::string configPath = m_dir + "/sshd_config";
-            ::execl(m_sshd.c_str(), m_sshd.c_str(), "-D", "-e", "-f", configPath.c_str(), static_cast<char*>(nullptr));
+            ::execl(m_sshd.c_str(), m_sshd.c_str(), "-D", "-e", "-f", configPath.c_str(),
+                    hasPenalties ? "-o" : static_cast<char*>(nullptr), noPenalties.c_str(), static_cast<char*>(nullptr));
             ::_exit(127);
         }
         for (int i = 0; i < 100; ++i) {

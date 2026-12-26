@@ -5,6 +5,7 @@
 
 #include "wt/platform/SerialPort.h"
 
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <string>
@@ -201,7 +202,13 @@ WT_TEST(serial_custom_baud_rate) {
     config.baudRate = 250000; // 3D printers; not a POSIX constant
     wt::core::Status status;
     auto port = SerialPort::open(config, &status);
-#if defined(__linux__) || defined(__APPLE__)
+#if defined(__APPLE__)
+    // Pseudo-terminals reject IOSSIOSPEED; only real serial drivers implement it. What can be
+    // checked here is that the request reached the driver and its refusal is reported.
+    WT_CHECK(port == nullptr);
+    WT_CHECK(status.systemError() == ENOTTY);
+    WT_CHECK(status.message().find("250000") != std::string::npos);
+#elif defined(__linux__)
     WT_CHECK(port != nullptr);
     if (!port) {
         std::fprintf(stderr, "    custom baud rate: %s\n", status.message().c_str());

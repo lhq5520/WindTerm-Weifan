@@ -153,6 +153,11 @@ The model has no image libraries: PNG decoding is a hook (`Terminal::setPngDecod
 premultiplied `QImage`s once (cached per bitmap) and draws negative z-indices before the text and
 the rest after it, scaled from the cell size at placement time to the current one.
 
+Virtual placements (`U=1`) are kept apart from the placed images: they have no position. A text cell
+with U+10EEEE names the image (foreground colour), the placement (underline colour) and the part to
+show (combining marks); `Terminal::placeholderRuns()` resolves a line's cells while painting. Before a
+reflow, values a cell inherits from its left neighbour are written out.
+
 ## Screen model details
 
 * **Absolute rows.** Every line has an absolute row number: `historyStart()` is the oldest line
@@ -194,7 +199,8 @@ the rest after it, scaled from the cell size at placement time to the current on
 * DCS: DECRQSS (`m`, `r`, ` q`, `"p`, `"q`), XTGETTCAP (TN, Co/colors, RGB, Tc, Su, bce, Ms, Smulx,
   Setulc), sixel graphics (`q`); XTSMGRAPHICS (`CSI ? Pi ; Pa S`) reports colour registers and
   geometry, DA1 advertises sixel (`4`).
-* APC: kitty graphics protocol (`G`): transmit (direct, chunked, zlib), put, delete, query.
+* APC: kitty graphics protocol (`G`): transmit (direct, chunked, zlib), put, delete, query, feature
+  query (`e=`), virtual placements shown through Unicode placeholders (U+10EEEE).
 * Input: xterm key encoding incl. keypad application mode; kitty keyboard protocol with all flags
   (disambiguate, event types, alternate keys, report all keys, associated text; keypad keys as
   KP_* codes; modifier keys); modifyOtherKeys 1/2; mouse reports X10/1000/1002/1003 in default,

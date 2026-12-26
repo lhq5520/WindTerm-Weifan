@@ -332,11 +332,48 @@ private Q_SLOTS:
         session.terminate();
     }
 
+    void kittyPlaceholdersArePainted() {
+        // A 2 x 1 pixel image, blue and green, in 4 x 1 cells; placeholders show its columns
+        // 0 and 1, then (after a blank) column 3.
+        TerminalSession session;
+        TerminalWidget widget;
+        const QByteArray pixels = QByteArray::fromHex("0000ff00ff00").toBase64();
+        const QString ph = QStringLiteral("\\364\\216\\273\\256"); // U+10EEEE
+        const QString row0 = QStringLiteral("\\314\\205");
+        const QString column3 = QStringLiteral("\\314\\220");
+        const QString script = QStringLiteral("printf '\\033_Ga=T,U=1,f=24,s=2,v=1,i=42,c=4,r=1,q=2;%1\\033\\\\"
+                                              "\\033[38;5;42m%2%3%2 %2%3%4\\033[0m\\r\\nok'; sleep 5")
+                                   .arg(QString::fromLatin1(pixels), ph, row0, column3);
+        QVERIFY(session.start(shellOptions(script)));
+        widget.setSession(&session);
+        widget.resize(widget.sizeForGrid(10, 40));
+        widget.show();
+        QTRY_VERIFY_WITH_TIMEOUT(screenContains(session, "ok"), 5000);
+        QCOMPARE(session.terminal().virtualPlacementCount(), std::size_t(1));
+        const QImage image = widget.viewport()->grab().toImage();
+        auto colorAt = [&](int column) { return image.pixelColor(cellCenter(widget, 0, column) * image.devicePixelRatio()); };
+        const QColor background = image.pixelColor(cellCenter(widget, 5, 20) * image.devicePixelRatio());
+        QCOMPARE(colorAt(0), QColor(0, 0, 255));
+        QCOMPARE(colorAt(2), background);
+        QCOMPARE(colorAt(3), QColor(0, 255, 0)); // the image's last column, whatever its place on the line
+        QCOMPARE(colorAt(4), background);
+        session.terminate();
+    }
+
     void closedOutputDoesNotBlockAndHangsUpChild() {
         TerminalSession session;
         QSignalSpy finished(&session, &TerminalSession::finished);
+#ifdef Q_OS_MACOS
+        // macOS reports the hangup only once the session leader exits: until then the kernel keeps
+        // its controlling terminal open. The session must stay responsive and end with the child.
+        const QString lifetime = QStringLiteral("1");
+        const int expectedExit = 0;
+#else
+        const QString lifetime = QStringLiteral("30");
+        const int expectedExit = 128 + 1; // SIGHUP
+#endif
         // The child gives up the terminal (EIO/EOF on the master) but keeps running.
-        QVERIFY(session.start(shellOptions(QStringLiteral("exec 0<&- 1>&- 2>&-; exec sleep 30"))));
+        QVERIFY(session.start(shellOptions(QStringLiteral("exec 0<&- 1>&- 2>&-; exec sleep ") + lifetime)));
         int ticks = 0;
         QTimer ticker;
         connect(&ticker, &QTimer::timeout, this, [&ticks] { ++ticks; });
@@ -346,7 +383,7 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
         QVERIFY(clock.elapsed() < 3000);
         QVERIFY(ticks >= 10); // the event loop kept running while waiting for the child
-        QCOMPARE(finished.at(0).at(0).toInt(), 128 + 1); // SIGHUP
+        QCOMPARE(finished.at(0).at(0).toInt(), expectedExit);
         QVERIFY(!session.isRunning());
     }
 

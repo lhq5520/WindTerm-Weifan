@@ -347,6 +347,7 @@ private:
     SerialConfig m_config;
 };
 
+#if defined(__linux__)
 std::string trimmed(std::string text) {
     while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) {
         text.pop_back();
@@ -357,6 +358,7 @@ std::string trimmed(std::string text) {
     }
     return text.substr(start);
 }
+#endif
 
 } // namespace
 

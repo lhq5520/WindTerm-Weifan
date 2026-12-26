@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-11-01. "Verified" means covered by automated tests on Linux x86_64 unless noted.
+Status as of 2026-12-26. "Verified" means covered by automated tests on Linux x86_64 unless noted.
 
 ## Phase 0: foundation (done)
 
@@ -73,23 +73,24 @@ Status as of 2026-11-01. "Verified" means covered by automated tests on Linux x8
 ### Remaining external verification (cannot be done on the Linux build machine)
 
 - [ ] **macOS on Apple Silicon:** the build before Phase 7 was confirmed to run on an M-series
-      Mac. Phase 7 adds macOS-specific code (Keychain store, `IOSSIOSPEED` serial speeds) that has
-      not been compiled there yet: build, run the test suite and try the new features; check IME,
-      Option/Command handling, Retina rendering.
+      Mac. With Phase 7 it builds there without warnings (`-Werror`) and all 16 test suites pass
+      (2026-12-26). Still to be tried by hand: the Keychain store, `IOSSIOSPEED` serial speeds with
+      a real device, IME, Option/Command handling, Retina rendering.
 - [ ] **macOS signing and notarization:** needs a Developer ID certificate and a notarytool
       profile; run `tools/package/package-macos.sh` with `WT_CODESIGN_IDENTITY` and
       `WT_NOTARY_PROFILE`, then test the DMG on a second Mac (Gatekeeper).
 - [ ] **Windows:** build with MSVC, run the tests (ConPTY tests exist but have only been
       compile-checked with mingw-w64), test the app, sign with signtool.
-- [ ] **First CI run on GitHub** (the workflow has never executed; actions versions and runner
-      images may need adjustments).
+- [ ] **Green CI on GitHub:** in the runs up to 2026-11-01 the Linux jobs passed; macOS, MSVC and
+      mingw-w64 failed. Fixes that still need a run: `macos-15` runner, vcpkg `builtin-baseline`,
+      Windows 10 1809 API level for ConPTY, macOS test expectations.
 - [ ] **Distribution packages:** `packaging/` has an RPM spec, a PKGBUILD and a Flatpak manifest,
       and the AppStream metainfo validates, but none of them has been built with `rpmbuild`,
       `makepkg` or `flatpak-builder` yet (not available on the build machine).
 - [ ] **Platform code written without the platform:** the macOS Keychain store, the Windows
       Credential Manager store, Windows serial ports and the Windows OpenSSH agent pipe (agent
       forwarding, security keys) are compile-checked at most (mingw-w64 for Windows; the macOS
-      parts not at all) and need a run on the real system.
+      parts compile on a Mac) and need a run on the real system.
 
 ## Phase 7: remaining enhancements (done)
 
@@ -120,7 +121,8 @@ Status as of 2026-11-01. "Verified" means covered by automated tests on Linux x8
 - [x] **Grapheme clusters** as one character (mode 2027): emoji ZWJ sequences, flags, VS16
 - [x] **Graphics:** Sixel (VT340 palette, HLS/RGB, raster attributes, DECSDM, XTSMGRAPHICS) and the
       kitty graphics protocol (direct transmission, RGB/RGBA/PNG, chunks, zlib, placements with
-      source rectangles, scaling, offsets and z-index, deletion, queries)
+      source rectangles, scaling, offsets and z-index, deletion, queries, feature queries), Unicode
+      placeholders (`U=1`: images inside tmux, vim, ...)
 - [x] **SFTP:** whole folders upload and download
 - [x] **Reflow:** the DECSC saved cursor follows its text
 - [x] **Packaging:** RPM spec, PKGBUILD, Flatpak manifest, AppStream metainfo; inside Flatpak local
@@ -133,7 +135,7 @@ Status as of 2026-11-01. "Verified" means covered by automated tests on Linux x8
       ssh-agent (`ssh-add ~/.ssh/id_ed25519_sk`).
 - [ ] Glyph atlas / GPU rendering (painting uses QPainter with Qt's glyph cache);
       benchmark-driven tuning with `benchmark/urandom_test.sh`.
-- [ ] Kitty graphics: animation, Unicode placeholders, and file / shared-memory transmission (the
+- [ ] Kitty graphics: animation, and file / shared-memory transmission (the
       last on purpose: a remote program could otherwise display local files).
 - [ ] Translations other than Simplified Chinese.
 

@@ -6,6 +6,13 @@
 
 #include <thread>
 
+#ifdef _WIN32
+#include <ws2tcpip.h>
+#else
+#include <netdb.h>
+#include <sys/socket.h>
+#endif
+
 using namespace wt;
 using namespace std::chrono_literals;
 
@@ -17,6 +24,15 @@ bool echoRoundTrip(net::Socket& socket, const std::string& text) {
     }
     std::string reply(text.size(), '\0');
     return socket.receiveExact(reply.data(), reply.size(), 2000ms).isOk() && reply == text;
+}
+
+bool resolves(const char* host) {
+    addrinfo* result = nullptr;
+    if (::getaddrinfo(host, nullptr, nullptr, &result) != 0) {
+        return false;
+    }
+    ::freeaddrinfo(result);
+    return true;
 }
 
 } // namespace
@@ -42,9 +58,14 @@ WT_TEST(net_connect_errors) {
     auto status = net::connectTcp("127.0.0.1", port, 2000ms, socket);
     WT_CHECK(!status.isOk());
     WT_CHECK(status.message().find("connect") != std::string::npos);
-    status = net::connectTcp("no-such-host.invalid", 22, 2000ms, socket);
-    WT_CHECK(!status.isOk());
-    WT_CHECK(status.message().find("resolve") != std::string::npos);
+    // Some DNS servers and proxies (fake-IP mode) answer for every name, even the reserved .invalid.
+    if (resolves("no-such-host.invalid")) {
+        std::fprintf(stderr, "    skipped the unknown host check: the resolver answers for .invalid\n");
+    } else {
+        status = net::connectTcp("no-such-host.invalid", 22, 2000ms, socket);
+        WT_CHECK(!status.isOk());
+        WT_CHECK(status.message().find("resolve") != std::string::npos);
+    }
 
     // A cancelled connect returns promptly. 10.255.255.1 is normally unroutable (the connect
     // hangs); if the environment rejects it instantly the call still fails, which is fine.

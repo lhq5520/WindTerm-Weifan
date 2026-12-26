@@ -71,7 +71,7 @@ certificate through the runner keychain and set the `MACOS_CODESIGN_IDENTITY` /
 `MACOS_NOTARY_PROFILE` secrets.
 
 **Not yet verified:** this script has not been run on real Apple hardware in this repository's
-history (it was written and linted on Linux). The first run on a Mac — and on the `macos-14` CI
+history (it was written and linted on Linux). The first run on a Mac — and on the `macos-15` CI
 runner — is the outstanding check, together with a manual test of the app on Apple Silicon.
 
 ## Windows

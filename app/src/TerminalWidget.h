@@ -188,6 +188,8 @@ private:
     // Sixel and kitty images with a negative (belowText) or non-negative z-index.
     void drawImages(QPainter& painter, const std::vector<const wt::terminal::Terminal::Image*>& images,
                     std::int64_t top, int firstRow, int lastRow, bool belowText) const;
+    // Kitty images shown through Unicode placeholders in the line painted at `y`.
+    void drawPlaceholders(QPainter& painter, const wt::terminal::Line& line, int y) const;
     void pruneImageCache(const std::vector<const wt::terminal::Terminal::Image*>& images) const;
     const QImage& cachedImage(const std::shared_ptr<const wt::terminal::Bitmap>& bitmap) const;
     std::vector<RowHighlight> searchHighlightsForRow(std::int64_t absoluteRow) const;

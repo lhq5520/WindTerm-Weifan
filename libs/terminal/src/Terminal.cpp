@@ -459,6 +459,14 @@ void Terminal::resize(int rows, int columns) {
 
 void Terminal::reflowPrimary(int rows, int columns, int& cursorRow, int& cursorColumn,
                              std::vector<GridPoint*> tracked) {
+    if (m_placeholdersSeen) {
+        for (Line& line : m_scrollback) {
+            resolvePlaceholders(line);
+        }
+        for (Line& line : m_primary) {
+            resolvePlaceholders(line);
+        }
+    }
     // Screen rows below both the cursor and the last non-blank row carry no content.
     int lastRow = std::clamp(cursorRow, 0, m_rows - 1);
     for (int row = m_rows - 1; row > lastRow; --row) {
@@ -1278,6 +1286,7 @@ void Terminal::apcDispatch(std::string_view data) {
 
 void Terminal::resetKittyGraphics() {
     m_kittyImages.clear();
+    m_virtualPlacements.clear();
     m_kittyPending.reset();
     m_kittyData.clear();
     m_kittyDataBad = false;
@@ -1286,6 +1295,16 @@ void Terminal::resetKittyGraphics() {
 void Terminal::kittyGraphics(std::string_view data) {
     auto command = parseKittyCommand(data);
     if (!command) {
+        return;
+    }
+    if (command->action == 'q' && command->feature != 0) {
+        // A feature query: does not disturb a chunked transmission. Without e in the answer the
+        // action is not supported.
+        if (command->id != 0 && command->quiet == 0) {
+            const std::string features =
+                kittySupportedFeatures(data.substr(0, data.find(';')), static_cast<bool>(m_kittyDecoders.png));
+            respond("\x1b_Gi=" + std::to_string(command->id) + (features.empty() ? "" : "," + features) + ";OK\x1b\\");
+        }
         return;
     }
     if (m_kittyPending) {
@@ -1360,6 +1379,7 @@ void Terminal::kittyExecute(const KittyCommand& command, std::string data) {
         m_images.erase(std::remove_if(m_images.begin(), m_images.end(),
                                       [id](const Image& image) { return image.kittyImage == id; }),
                        m_images.end());
+        removeVirtualPlacements(id);
         m_kittyImages[id] = {command.number, std::make_shared<const Bitmap>(std::move(*decoded.bitmap)), ++m_kittySerial,
                              command.id == 0 && command.number == 0};
         kittyEnforceQuota();
@@ -1396,7 +1416,7 @@ void Terminal::kittyExecute(const KittyCommand& command, std::string data) {
 
 std::string Terminal::kittyPut(const KittyCommand& command, std::uint32_t imageId) {
     if (command.unicodePlaceholder) {
-        return "EINVAL:Unicode placeholders are not supported";
+        return kittyPutVirtual(command, imageId);
     }
     const KittyImage& stored = m_kittyImages.at(imageId);
     const Bitmap& bitmap = *stored.bitmap;
@@ -1479,6 +1499,163 @@ std::string Terminal::kittyPut(const KittyCommand& command, std::uint32_t imageI
     return {};
 }
 
+std::string Terminal::kittyPutVirtual(const KittyCommand& command, std::uint32_t imageId) {
+    constexpr std::size_t kMaxVirtualPlacements = 4096;
+    const Bitmap& bitmap = *m_kittyImages.at(imageId).bitmap;
+    const std::int64_t cellWidth = m_cellPixelWidth > 0 ? m_cellPixelWidth : 10;
+    const std::int64_t cellHeight = m_cellPixelHeight > 0 ? m_cellPixelHeight : 20;
+    // Placeholders always show the whole image; a missing side follows from the aspect ratio.
+    std::int64_t columns = std::min(command.columns, kMaxKittyCells);
+    std::int64_t rows = std::min(command.rows, kMaxKittyCells);
+    if (columns > 0 && rows <= 0) {
+        rows = ceilDiv(bitmap.height * columns * cellWidth, static_cast<int>(bitmap.width * cellHeight));
+    } else if (rows > 0 && columns <= 0) {
+        columns = ceilDiv(bitmap.width * rows * cellHeight, static_cast<int>(bitmap.height * cellWidth));
+    } else if (columns <= 0) {
+        columns = ceilDiv(bitmap.width, static_cast<int>(cellWidth));
+        rows = ceilDiv(bitmap.height, static_cast<int>(cellHeight));
+    }
+    VirtualPlacement placed;
+    placed.image = imageId;
+    placed.placement = command.placement;
+    placed.columns = static_cast<int>(std::clamp<std::int64_t>(columns, 1, kMaxKittyCells));
+    placed.rows = static_cast<int>(std::clamp<std::int64_t>(rows, 1, kMaxKittyCells));
+    std::erase_if(m_virtualPlacements, [&](const VirtualPlacement& other) {
+        return other.image == placed.image && other.placement == placed.placement;
+    });
+    if (m_virtualPlacements.size() >= kMaxVirtualPlacements) {
+        m_virtualPlacements.erase(m_virtualPlacements.begin());
+    }
+    m_virtualPlacements.push_back(placed);
+    markFullDamage(); // the placeholders may be on the screen already
+    return {};
+}
+
+void Terminal::removeVirtualPlacements(std::uint32_t imageId) {
+    if (std::erase_if(m_virtualPlacements,
+                      [imageId](const VirtualPlacement& placed) { return placed.image == imageId; }) != 0) {
+        markFullDamage();
+    }
+}
+
+bool Terminal::kittyImagePlaced(std::uint32_t imageId) const {
+    return std::any_of(m_images.begin(), m_images.end(),
+                       [imageId](const Image& image) { return image.kittyImage == imageId; }) ||
+           std::any_of(m_virtualPlacements.begin(), m_virtualPlacements.end(),
+                       [imageId](const VirtualPlacement& placed) { return placed.image == imageId; });
+}
+
+bool Terminal::hasVirtualPlacement(const Bitmap* bitmap) const {
+    return std::any_of(m_virtualPlacements.begin(), m_virtualPlacements.end(), [&](const VirtualPlacement& placed) {
+        const auto it = m_kittyImages.find(placed.image);
+        return it != m_kittyImages.end() && it->second.bitmap.get() == bitmap;
+    });
+}
+
+std::vector<Terminal::PlaceholderCell> Terminal::placeholderCells(const Line& line) const {
+    std::vector<PlaceholderCell> result;
+    for (std::size_t i = 0; i < line.cells.size(); ++i) {
+        const Cell& cell = line.cells[i];
+        if (!isPlaceholder(cell)) {
+            continue;
+        }
+        PlaceholderCell current;
+        current.column = static_cast<int>(i);
+        int values[3] = {0, 0, 0};
+        for (char32_t mark : cellText(cell).substr(1)) {
+            const int value = kittyDiacriticValue(mark);
+            if (value < 0 || current.marks == 3) {
+                break;
+            }
+            values[current.marks++] = value;
+        }
+        current.imageRow = values[0];
+        current.imageColumn = values[1];
+        current.idHighByte = values[2] <= 0xFF ? values[2] : 0;
+        // Missing values come from the placeholder to the left, if it belongs to the same image.
+        if (current.marks < 3 && !result.empty() && result.back().column + 1 == current.column) {
+            const PlaceholderCell& left = result.back();
+            const CellAttributes& leftAttributes = line.cells[i - 1].attributes;
+            const bool sameImage = leftAttributes.foreground == cell.attributes.foreground &&
+                                   leftAttributes.underlineColor == cell.attributes.underlineColor;
+            const bool sameRow = current.marks == 0 || left.imageRow == current.imageRow;
+            const bool nextColumn = current.marks < 2 || left.imageColumn + 1 == current.imageColumn;
+            if (sameImage && sameRow && nextColumn) {
+                current.imageRow = left.imageRow;
+                current.imageColumn = left.imageColumn + 1;
+                current.idHighByte = left.idHighByte;
+            }
+        }
+        result.push_back(current);
+    }
+    return result;
+}
+
+std::vector<Terminal::PlaceholderRun> Terminal::placeholderRuns(const Line& line) const {
+    std::vector<PlaceholderRun> runs;
+    if (m_virtualPlacements.empty()) {
+        return runs;
+    }
+    auto colorNumber = [](const Color& color) -> std::uint32_t {
+        switch (color.kind) {
+        case Color::Kind::Default: return 0;
+        case Color::Kind::Indexed: return color.index;
+        case Color::Kind::Rgb:
+            return (static_cast<std::uint32_t>(color.r) << 16) | (static_cast<std::uint32_t>(color.g) << 8) | color.b;
+        }
+        return 0;
+    };
+    const VirtualPlacement* previous = nullptr;
+    for (const PlaceholderCell& cell : placeholderCells(line)) {
+        const CellAttributes& attributes = line.cells[static_cast<std::size_t>(cell.column)].attributes;
+        const std::uint32_t image =
+            colorNumber(attributes.foreground) | (static_cast<std::uint32_t>(cell.idHighByte) << 24);
+        const std::uint32_t placement = colorNumber(attributes.underlineColor);
+        // The newest placement wins when the cell does not name one.
+        const auto it = std::find_if(m_virtualPlacements.rbegin(), m_virtualPlacements.rend(),
+                                     [&](const VirtualPlacement& placed) {
+                                         return placed.image == image &&
+                                                (placement == 0 || placed.placement == placement);
+                                     });
+        if (it == m_virtualPlacements.rend() || cell.imageRow >= it->rows || cell.imageColumn >= it->columns) {
+            continue;
+        }
+        if (!runs.empty() && previous == &*it) {
+            PlaceholderRun& run = runs.back();
+            if (run.column + run.columns == cell.column && run.imageRow == cell.imageRow &&
+                run.imageColumn + run.columns == cell.imageColumn) {
+                ++run.columns;
+                continue;
+            }
+        }
+        const auto stored = m_kittyImages.find(image);
+        if (stored == m_kittyImages.end()) {
+            continue;
+        }
+        previous = &*it;
+        runs.push_back({stored->second.bitmap, cell.column, 1, cell.imageColumn, cell.imageRow, it->columns, it->rows});
+    }
+    return runs;
+}
+
+void Terminal::resolvePlaceholders(Line& line) {
+    for (const PlaceholderCell& placeholder : placeholderCells(line)) {
+        const bool complete = placeholder.marks == 3 || (placeholder.marks == 2 && placeholder.idHighByte == 0);
+        const char32_t row = kittyDiacritic(placeholder.imageRow);
+        const char32_t column = kittyDiacritic(placeholder.imageColumn);
+        if (complete || row == 0 || column == 0) {
+            continue; // (inherited columns can run past the last mark)
+        }
+        std::u32string text{kKittyPlaceholder, row, column};
+        if (placeholder.idHighByte != 0) {
+            text.push_back(kittyDiacritic(placeholder.idHighByte));
+        }
+        if (const auto id = internCluster(text)) {
+            line.cells[static_cast<std::size_t>(placeholder.column)].ch = kClusterBase + *id;
+        }
+    }
+}
+
 void Terminal::kittyDelete(const KittyCommand& command) {
     const char what = command.deleteWhat;
     const bool freeData = what >= 'A' && what <= 'Z';
@@ -1517,17 +1694,24 @@ void Terminal::kittyDelete(const KittyCommand& command) {
     };
     const auto before = m_images.size();
     m_images.erase(std::remove_if(m_images.begin(), m_images.end(), matches), m_images.end());
+    // Virtual placements have no position: only deleting by image reaches them.
+    const auto erasedVirtual = std::erase_if(m_virtualPlacements, [&](const VirtualPlacement& placed) {
+        if (kind == 'r') {
+            return inRange(placed.image);
+        }
+        return (kind == 'i' || kind == 'n') && placed.image == id &&
+               (command.placement == 0 || placed.placement == command.placement);
+    });
     // Upper case also frees the data of the addressed images that are no longer shown; images
     // without an id cannot be shown again anyway.
     for (auto it = m_kittyImages.begin(); it != m_kittyImages.end();) {
         const std::uint32_t imageId = it->first;
         const bool addressed = ((kind == 'i' || kind == 'n') && imageId == id) || (kind == 'r' && inRange(imageId)) ||
                                (kind != 'i' && kind != 'n' && kind != 'r');
-        const bool placed = std::any_of(m_images.begin(), m_images.end(),
-                                        [imageId](const Image& image) { return image.kittyImage == imageId; });
+        const bool placed = kittyImagePlaced(imageId);
         it = ((freeData && addressed) || it->second.anonymous) && !placed ? m_kittyImages.erase(it) : std::next(it);
     }
-    if (m_images.size() != before) {
+    if (m_images.size() != before || erasedVirtual != 0) {
         markFullDamage();
     }
 }
@@ -1552,9 +1736,6 @@ void Terminal::kittyEnforceQuota() {
         }
         return total;
     };
-    auto placed = [this](std::uint32_t id) {
-        return std::any_of(m_images.begin(), m_images.end(), [id](const Image& image) { return image.kittyImage == id; });
-    };
     // Evict the oldest images, those that are not shown first. The image transmitted last (the
     // newest serial) is never evicted, or a transmission could vanish right away.
     while (m_kittyImages.size() > kMaxKittyImages || bytes() > kKittyQuota) {
@@ -1564,7 +1745,7 @@ void Terminal::kittyEnforceQuota() {
             if (it->second.serial == m_kittySerial) {
                 continue;
             }
-            const bool itPlaced = placed(it->first);
+            const bool itPlaced = kittyImagePlaced(it->first);
             if (victim == m_kittyImages.end() || (victimPlaced && !itPlaced) ||
                 (itPlaced == victimPlaced && it->second.serial < victim->second.serial)) {
                 victim = it;
@@ -1578,6 +1759,7 @@ void Terminal::kittyEnforceQuota() {
         m_images.erase(std::remove_if(m_images.begin(), m_images.end(),
                                       [id](const Image& image) { return image.kittyImage == id; }),
                        m_images.end());
+        removeVirtualPlacements(id);
         m_kittyImages.erase(victim);
     }
 }
@@ -1661,6 +1843,7 @@ void Terminal::print(char32_t cp) {
         line.cells[static_cast<std::size_t>(col + 1)] = Cell{0, m_attributes, 0};
     }
     m_lastPrinted = cp;
+    m_placeholdersSeen = m_placeholdersSeen || cp == kKittyPlaceholder;
 
     if (col + width >= m_columns) {
         m_cursor.column = m_columns - 1;

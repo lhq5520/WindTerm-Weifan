@@ -38,11 +38,24 @@ struct KittyCommand {
     bool keepCursor = false;         // C=1: the cursor does not move
     bool unicodePlaceholder = false; // U=1: virtual placement for Unicode placeholders
     std::int32_t z = 0;              // z-index; below zero the image is drawn under the text
+    char feature = 0;                // e: feature query (a=q only) about this action
     std::string payload;             // base64 data after ';'
 };
 
 // Parses the APC data after 'G': "key=value,...;payload". Unknown keys are ignored.
 std::optional<KittyCommand> parseKittyCommand(std::string_view data);
+
+// Answer to a feature query (a=q,e=<action>,...): the queried keys that are supported, as
+// "e=T,U=1"; empty when the action is not supported. `control` is the APC data after 'G'.
+std::string kittySupportedFeatures(std::string_view control, bool pngSupported);
+
+// Unicode placeholders: a cell with this character shows one cell of an image. The combining marks
+// that follow it give the row, the column and the most significant byte of the image id.
+inline constexpr char32_t kKittyPlaceholder = 0x10EEEE;
+inline constexpr int kKittyDiacriticCount = 297;
+// The number a combining mark stands for, or -1; and the mark for a number (0 if there is none).
+int kittyDiacriticValue(char32_t mark);
+char32_t kittyDiacritic(int value);
 
 struct KittyDecoders {
     // PNG -> bitmap, provided by the GUI layer; without it PNG data is refused.

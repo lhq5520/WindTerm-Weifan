@@ -19,6 +19,7 @@
 #include "wt/platform/Files.h"
 
 #include <QCheckBox>
+#include <QFileInfo>
 #include <QLineEdit>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -332,7 +333,8 @@ private Q_SLOTS:
         QVERIFY(backend);
         QCOMPARE(panel->target(), backend->description());
 
-        const QString remoteDir = QString::fromStdString(m_sshd.dir());
+        // The server reports canonical paths (macOS: /var is a link to /private/var).
+        const QString remoteDir = QFileInfo(QString::fromStdString(m_sshd.dir())).canonicalFilePath();
         panel->navigate(remoteDir);
         QTRY_COMPARE_WITH_TIMEOUT(panel->currentPath(), remoteDir, 10000);
         QVERIFY(panel->entryNames().contains(QStringLiteral("authorized_keys")));

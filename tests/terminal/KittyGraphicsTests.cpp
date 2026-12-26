@@ -193,7 +193,9 @@ WT_TEST(kitty_numbers_queries_and_errors) {
     f.t.feed(std::string(APC "a=t,f=100,i=44;") + wt::core::base64Encode(pngHeader(2, 2)) + ST);
     WT_CHECK_EQ(f.take(), std::string(APC "i=44;EINVAL:PNG is not supported" ST)); // no decoder installed
     f.t.feed(APC "a=T,f=24,s=1,v=1,i=45,U=1;AAAA" ST);
-    WT_CHECK_EQ(f.take(), std::string(APC "i=45;EINVAL:Unicode placeholders are not supported" ST));
+    WT_CHECK_EQ(f.take(), std::string(APC "i=45;OK" ST)); // a virtual placement: nothing more is shown
+    WT_CHECK_EQ(f.t.imageCount(), std::size_t(1));
+    WT_CHECK_EQ(f.t.virtualPlacementCount(), std::size_t(1));
     f.t.feed(APC "a=f,i=45;" ST);
     WT_CHECK_EQ(f.take(), std::string(APC "i=45;EINVAL:animation is not supported" ST));
     // Anonymous images are shown without any answer.
@@ -296,11 +298,144 @@ WT_TEST(kitty_placements_scroll_and_stack) {
     WT_CHECK(f.t.screenStart() > row);
 }
 
+#define PH "\U0010EEEE"
+#define D0 "\u0305"
+#define D1 "\u030D"
+#define D2 "\u030E"
+
+WT_TEST(kitty_placeholder_diacritics) {
+    WT_CHECK_EQ(kittyDiacriticValue(0x0305), 0);
+    WT_CHECK_EQ(kittyDiacriticValue(0x030D), 1);
+    WT_CHECK_EQ(kittyDiacriticValue(0x030E), 2);
+    WT_CHECK_EQ(kittyDiacriticValue(0x0301), -1); // fuses with letters: not used
+    WT_CHECK_EQ(kittyDiacriticValue(U'a'), -1);
+    for (int i = 0; i < kKittyDiacriticCount; ++i) {
+        WT_CHECK_EQ(kittyDiacriticValue(kittyDiacritic(i)), i);
+    }
+    WT_CHECK(kittyDiacritic(-1) == 0 && kittyDiacritic(kKittyDiacriticCount) == 0);
+}
+
+WT_TEST(kitty_placeholders_show_virtual_placements) {
+    Fixture f;
+    f.t.feed(APC "a=T,U=1,f=24,s=1,v=1,i=42,c=3,r=2,q=2;AAAA" ST);
+    WT_CHECK_EQ(f.t.cursor().column, 0); // nothing is placed, the cursor stays
+    WT_CHECK_EQ(f.t.cursor().row, 0);
+    // Explicit rows and columns; then only the row; then everything inherited.
+    f.t.feed(CSI "38;5;42m" PH D0 D0 PH D0 D1 "\r\n" PH D1 PH PH "\r\nx" PH);
+    auto runs = f.t.placeholderRuns(f.t.line(0));
+    WT_REQUIRE(runs.size() == 1u);
+    WT_CHECK_EQ(runs[0].column, 0);
+    WT_CHECK_EQ(runs[0].columns, 2);
+    WT_CHECK_EQ(runs[0].imageColumn, 0);
+    WT_CHECK_EQ(runs[0].imageRow, 0);
+    WT_CHECK_EQ(runs[0].placementColumns, 3);
+    WT_CHECK_EQ(runs[0].placementRows, 2);
+    WT_CHECK(f.t.hasVirtualPlacement(runs[0].bitmap.get()));
+    runs = f.t.placeholderRuns(f.t.line(1));
+    WT_REQUIRE(runs.size() == 1u);
+    WT_CHECK_EQ(runs[0].columns, 3);
+    WT_CHECK_EQ(runs[0].imageRow, 1);
+    runs = f.t.placeholderRuns(f.t.line(2)); // nothing to inherit from: the first cell
+    WT_REQUIRE(runs.size() == 1u);
+    WT_CHECK_EQ(runs[0].column, 1);
+    WT_CHECK_EQ(runs[0].imageRow, 0);
+    WT_CHECK_EQ(runs[0].imageColumn, 0);
+    // Cells outside the placement, of another image, or without a colour show nothing.
+    f.t.feed("\r\n" PH D2 D0 CSI "38;5;43m" PH D0 D0 CSI "39m" PH D0 D0);
+    WT_CHECK(f.t.placeholderRuns(f.t.line(3)).empty());
+    // Text written over a placeholder removes that part.
+    f.t.feed(CSI "2;2Hx");
+    WT_CHECK_EQ(f.t.placeholderRuns(f.t.line(1)).size(), std::size_t(2));
+}
+
+WT_TEST(kitty_placeholder_ids) {
+    Fixture f;
+    // 24-bit colour plus the most significant byte in the third mark, inherited by the next cell.
+    f.t.feed(APC "a=t,f=24,s=1,v=1,i=33554474,q=2;AAAA" ST); // 42 + (2 << 24)
+    f.t.feed(APC "a=p,U=1,i=33554474,p=7,c=2,r=1,q=2;" ST APC "a=p,U=1,i=33554474,p=8,c=4,r=1,q=2;" ST);
+    f.t.feed(CSI "38;2;0;0;42m" PH D0 D0 D2 PH D0 D1);
+    auto runs = f.t.placeholderRuns(f.t.line(0));
+    WT_REQUIRE(runs.size() == 1u);
+    WT_CHECK_EQ(runs[0].columns, 2);
+    WT_CHECK_EQ(runs[0].placementColumns, 4); // any placement: the newest
+    f.t.feed("\r\n" CSI "58;5;7m" PH D0 D0 D2); // the underline colour names the placement
+    runs = f.t.placeholderRuns(f.t.line(1));
+    WT_REQUIRE(runs.size() == 1u);
+    WT_CHECK_EQ(runs[0].placementColumns, 2);
+    // Placing it again with the same id replaces it.
+    f.t.feed(APC "a=p,U=1,i=33554474,p=7,c=5,r=1,q=2;" ST);
+    WT_CHECK_EQ(f.t.virtualPlacementCount(), std::size_t(2));
+    WT_CHECK_EQ(f.t.placeholderRuns(f.t.line(1))[0].placementColumns, 5);
+}
+
+WT_TEST(kitty_virtual_placement_sizes_and_deletion) {
+    Fixture f; // cells of 10 x 20 pixels
+    f.t.feed(std::string(APC "a=t,f=24,s=40,v=20,i=1,q=2;") + wt::core::base64Encode(std::string(2400, 'x')) + ST);
+    f.t.feed(CSI "38;5;1m" PH);
+    auto size = [&f](const char* keys) {
+        f.t.feed(std::string(APC "a=p,U=1,i=1,q=2") + keys + ";" ST);
+        const auto runs = f.t.placeholderRuns(f.t.line(0));
+        return runs.empty() ? std::string() : std::to_string(runs[0].placementColumns) + "x" + std::to_string(runs[0].placementRows);
+    };
+    WT_CHECK_EQ(size(""), std::string("4x1"));
+    WT_CHECK_EQ(size(",c=8"), std::string("8x2"));
+    WT_CHECK_EQ(size(",r=3"), std::string("12x3"));
+    WT_CHECK_EQ(size(",c=5,r=5"), std::string("5x5"));
+    // Only deleting by image reaches virtual placements; until then the data stays, too.
+    f.t.feed(APC "a=d,d=A;" ST APC "a=d,d=C;" ST CSI "2J");
+    WT_CHECK_EQ(f.t.virtualPlacementCount(), std::size_t(1));
+    WT_CHECK_EQ(f.t.kittyImageCount(), std::size_t(1));
+    f.t.takeDamage();
+    f.t.feed(APC "a=d,d=I,i=1;" ST);
+    WT_CHECK(f.t.takeDamage().full);
+    WT_CHECK_EQ(f.t.virtualPlacementCount(), std::size_t(0));
+    WT_CHECK_EQ(f.t.kittyImageCount(), std::size_t(0));
+    // New data for an id and RIS remove them as well.
+    f.t.feed(APC "a=T,U=1,f=24,s=1,v=1,i=1,q=2;AAAA" ST APC "a=t,f=24,s=1,v=1,i=1,q=2;AAAA" ST);
+    WT_CHECK_EQ(f.t.virtualPlacementCount(), std::size_t(0));
+    f.t.feed(APC "a=p,U=1,i=1,q=2;" ST "\x1b" "c");
+    WT_CHECK_EQ(f.t.virtualPlacementCount(), std::size_t(0));
+}
+
+WT_TEST(kitty_placeholders_survive_reflow) {
+    Fixture f;
+    f.t.feed(APC "a=T,U=1,f=24,s=1,v=1,i=33554474,c=8,r=2,q=2;AAAA" ST);
+    f.t.feed(CSI "38;5;42m" PH D1 D0 D2 PH PH PH PH PH PH PH);
+    f.t.resize(10, 5); // the second half loses its left neighbour
+    auto check = [&f](int row, int columns, int imageColumn) {
+        const auto runs = f.t.placeholderRuns(f.t.line(row));
+        WT_REQUIRE(runs.size() == 1u);
+        WT_CHECK_EQ(runs[0].columns, columns);
+        WT_CHECK_EQ(runs[0].imageColumn, imageColumn);
+        WT_CHECK_EQ(runs[0].imageRow, 1);
+    };
+    check(0, 5, 0);
+    check(1, 3, 5);
+    f.t.resize(10, 20);
+    check(0, 8, 0);
+}
+
+WT_TEST(kitty_feature_queries) {
+    Fixture f;
+    f.t.feed(APC "a=q,i=31,e=T,U=1,C=1,k=2;" ST);
+    WT_CHECK_EQ(f.take(), std::string(APC "i=31,e=T,C=1,U=1;OK" ST));
+    f.t.feed(APC "a=q,i=32,e=f,r=1;" ST); // no animation
+    WT_CHECK_EQ(f.take(), std::string(APC "i=32;OK" ST));
+    f.t.feed(APC "a=q,i=33,e=t,f=100,t=f,U=1;" ST); // no PNG decoder, no files, not a placing action
+    WT_CHECK_EQ(f.take(), std::string(APC "i=33,e=t;OK" ST));
+    f.t.feed(APC "a=q,i=34,e=d,d=I;" ST);
+    WT_CHECK_EQ(f.take(), std::string(APC "i=34,e=d,d=I;OK" ST));
+    // In the middle of a chunked transmission.
+    f.t.feed(APC "a=t,f=24,s=2,v=1,i=5,m=1;AAAA" ST APC "a=q,i=35,e=p;" ST APC "m=0;AAAA" ST);
+    WT_CHECK_EQ(f.take(), std::string(APC "i=35,e=p;OK" ST APC "i=5;OK" ST));
+    WT_CHECK_EQ(f.t.kittyImageCount(), std::size_t(1));
+}
+
 WT_TEST(kitty_random_commands_are_harmless) {
     static constexpr const char* kPieces[] = {"a=T", "a=t", "a=p", "a=d", "a=q", "a=f", "f=24", "f=32", "f=100",
                                               "s=1", "s=3", "v=1", "v=2", "i=1", "i=2", "I=4", "p=1", "m=1", "m=0",
                                               "q=1", "c=3", "r=2", "x=1", "y=2", "w=5", "h=0", "X=99", "Y=7", "C=1",
-                                              "z=-1", "U=1", "o=z", "t=f", "d=A", "d=i", "d=p", "d=r", "garbage", ""};
+                                              "z=-1", "U=1", "o=z", "t=f", "d=A", "d=i", "d=p", "d=r", "e=T", "garbage", ""};
     static constexpr const char* kPayloads[] = {"", "AAAA", "/wAAAP8A", "AAAAAAAAAAAAAAAA", "@@", "eJz7z8DA8J8BAAf+Af8="};
     std::uint32_t state = 777;
     auto next = [&state] {

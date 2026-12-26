@@ -171,6 +171,22 @@ public:
     std::size_t imageCount() const { return m_images.size(); }
     // Kitty graphics: images transmitted and kept for placements (not necessarily shown).
     std::size_t kittyImageCount() const { return m_kittyImages.size(); }
+    // Kitty graphics shown through Unicode placeholders (text cells that stand for parts of an
+    // image). A run is a stretch of cells of one line that shows consecutive cells of one row of
+    // a virtual placement; the whole image is fitted into placementColumns x placementRows cells.
+    struct PlaceholderRun {
+        std::shared_ptr<const Bitmap> bitmap;
+        int column = 0; // first cell in the line
+        int columns = 0;
+        int imageColumn = 0; // the cell of the placement shown there
+        int imageRow = 0;
+        int placementColumns = 0;
+        int placementRows = 0;
+    };
+    std::vector<PlaceholderRun> placeholderRuns(const Line& line) const;
+    bool isPlaceholder(const Cell& cell) const { return cellText(cell).front() == kKittyPlaceholder; }
+    std::size_t virtualPlacementCount() const { return m_virtualPlacements.size(); }
+    bool hasVirtualPlacement(const Bitmap* bitmap) const;
     // PNG decoding for kitty graphics comes from the GUI layer, keeping the model dependency-free.
     void setPngDecoder(std::function<std::optional<Bitmap>(std::string_view png)> decoder) {
         m_kittyDecoders.png = std::move(decoder);
@@ -271,6 +287,27 @@ private:
         std::uint64_t serial = 0; // transmission order, for evicting the oldest
         bool anonymous = false;   // sent without i / I: freed once it is not shown
     };
+    // Prototype for Unicode placeholders (a=p,U=1): not on the screen itself.
+    struct VirtualPlacement {
+        std::uint32_t image = 0;
+        std::uint32_t placement = 0;
+        int columns = 0;
+        int rows = 0;
+    };
+    // What a placeholder cell shows, with the values inherited from its left neighbour filled in.
+    struct PlaceholderCell {
+        int column = 0; // in the line
+        int imageRow = 0;
+        int imageColumn = 0;
+        int idHighByte = 0;
+        int marks = 0; // how many of the three values the cell spells out itself
+    };
+    std::vector<PlaceholderCell> placeholderCells(const Line& line) const;
+    // Spells out inherited values, so that rewrapping cannot separate a cell from its source.
+    void resolvePlaceholders(Line& line);
+    std::string kittyPutVirtual(const KittyCommand& command, std::uint32_t imageId);
+    void removeVirtualPlacements(std::uint32_t imageId);
+    bool kittyImagePlaced(std::uint32_t imageId) const;
     void kittyGraphics(std::string_view data);
     void kittyExecute(const KittyCommand& command, std::string data);
     // Places an image at the cursor; returns an error ("ECODE:message") or "".
@@ -339,6 +376,8 @@ private:
     std::vector<Image> m_images;
     std::uint64_t m_nextImageId = 1;
     std::unordered_map<std::uint32_t, KittyImage> m_kittyImages;
+    std::vector<VirtualPlacement> m_virtualPlacements; // oldest first
+    bool m_placeholdersSeen = false;                    // a placeholder was printed since the last reset
     std::optional<KittyCommand> m_kittyPending; // first chunk of a chunked transmission
     std::string m_kittyData;                    // its decoded data so far
     bool m_kittyDataBad = false;                // invalid base64 or too much data

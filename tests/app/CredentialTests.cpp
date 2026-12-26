@@ -389,7 +389,11 @@ private Q_SLOTS:
         TerminalPane* firstPane = tab->panes().first();
         QCOMPARE(QString::fromStdString(firstPane->paneState().workingDirectory), work);
         firstPane->session()->sendBytes("pwd\r");
-        QTRY_VERIFY_WITH_TIMEOUT(QString::fromStdString(firstPane->session()->terminal().screenText()).contains(work), 5000);
+        // Long paths (macOS temporary directories) wrap in narrow panes.
+        QTRY_VERIFY_WITH_TIMEOUT(QString::fromStdString(firstPane->session()->terminal().screenText())
+                                     .remove(QLatin1Char('\n'))
+                                     .contains(work),
+                                 5000);
         QCOMPARE(restored.tabAt(1)->panes().first()->profile()->id, saved.id);
         QCOMPARE(restored.captureState().tabs[0].root.paneCount(), 3);
 

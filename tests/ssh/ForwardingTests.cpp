@@ -328,8 +328,9 @@ WT_TEST(forwarding_agent) {
     // ssh-add on the server talks to our agent through the forwarded channel.
     shell->write("test -n \"$SSH_AUTH_SOCK\" && echo sock-set; ssh-add -l; echo agent-done\n");
     WT_CHECK(sink.waitFor("agent-done"));
-    WT_CHECK(sink.waitFor("sock-set", 1s));
-    WT_CHECK(sink.waitFor("plain", 1s)); // the comment of the key in the local agent
+    // The terminal echoes the command line, so "agent-done" may show up before ssh-add has run.
+    WT_CHECK(sink.waitFor("sock-set"));
+    WT_CHECK(sink.waitFor("plain")); // the comment of the key in the local agent
     shell->close();
     sshd->stopAgent();
 

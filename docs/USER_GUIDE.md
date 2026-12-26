@@ -213,6 +213,10 @@ yazi, ranger). Images scroll with the text and scale with the font. Kitty images
 directly in the escape sequence (`t=d`, what tools use over SSH); requests to read local files or
 shared memory are refused, as are animations.
 
+Inside tmux and other full-screen programs, images can be shown with kitty's **Unicode placeholders**
+(`kitten icat --unicode-placeholder`); the image then moves with the program's text. tmux needs
+`set -g allow-passthrough on` for this.
+
 ## Credentials and the vault
 
 *Settings ▸ SSH & Security ▸ Remember passwords in* chooses between the encrypted vault (one master

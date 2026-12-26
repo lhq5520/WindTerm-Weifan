@@ -16,6 +16,8 @@ endif()
 if(WIN32)
     target_sources(wt_platform PRIVATE src/win/ConPty.cpp src/win/WinSerialPort.cpp)
     target_link_libraries(wt_platform PUBLIC advapi32)
+    # ConPTY declarations (HPCON, ...) need the Windows 10 1809 API level; mingw-w64 defaults lower.
+    target_compile_definitions(wt_platform PRIVATE _WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A000006)
 else()
     target_sources(wt_platform PRIVATE src/posix/PosixPty.cpp src/posix/PosixSerialPort.cpp)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
