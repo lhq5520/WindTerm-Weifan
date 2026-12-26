@@ -467,7 +467,8 @@ void feedAnimation(Fixture& f) {
 }
 
 std::uint32_t shown(const Fixture& f, int x = 0) {
-    return pixel(*f.image(1)->bitmap, x, 0);
+    const Terminal::Image* image = f.image(1);
+    return image && image->bitmap ? pixel(*image->bitmap, x, 0) : 0;
 }
 
 } // namespace
