@@ -199,6 +199,9 @@ public:
         std::vector<unsigned char> attributes(attributeSize);
         STARTUPINFOEXW startup{};
         startup.StartupInfo.cb = sizeof(startup);
+        // Explicitly no standard handles: when ours are redirected (started from a script or a
+        // pipe), the child would otherwise use those instead of the pseudo console.
+        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
         startup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.data());
         if (!InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &attributeSize) ||
             !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, m_console,

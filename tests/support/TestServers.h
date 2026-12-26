@@ -68,6 +68,9 @@ protected:
     void track(const std::shared_ptr<net::Socket>& socket) {
         std::lock_guard lock(m_mutex);
         m_open.push_back(socket);
+        if (m_stopped) {
+            socket->shutdown(); // connected while stop() was closing the others
+        }
     }
 
     // Copies data both ways until either side closes.

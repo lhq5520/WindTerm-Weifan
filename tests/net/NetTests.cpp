@@ -97,16 +97,17 @@ WT_TEST(net_socks5_proxy_without_and_with_auth) {
     WT_REQUIRE(guarded.start());
     proxy = {net::ProxyType::Socks5, "127.0.0.1", guarded.port(), "alice", "s3cret"};
     net::Socket authed;
-    WT_REQUIRE(net::connectThrough(proxy, "localhost", echo.port(), 2000ms, authed).isOk());
+    // (Windows takes about two seconds to give up on ::1 before it tries 127.0.0.1.)
+    WT_REQUIRE(net::connectThrough(proxy, "localhost", echo.port(), 10s, authed).isOk());
     WT_CHECK(echoRoundTrip(authed, "authenticated"));
 
     proxy.password = "wrong";
     net::Socket rejected;
-    status = net::connectThrough(proxy, "localhost", echo.port(), 2000ms, rejected);
+    status = net::connectThrough(proxy, "localhost", echo.port(), 10s, rejected);
     WT_CHECK(!status.isOk());
     WT_CHECK(status.message().find("authentication failed") != std::string::npos);
     proxy.username.clear();
-    status = net::connectThrough(proxy, "localhost", echo.port(), 2000ms, rejected);
+    status = net::connectThrough(proxy, "localhost", echo.port(), 10s, rejected);
     WT_CHECK(status.message().find("requires authentication") != std::string::npos);
 }
 

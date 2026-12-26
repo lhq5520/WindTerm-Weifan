@@ -93,6 +93,18 @@ jobs:
         run: cmake --build --preset macos-arm64
       - name: Test
         run: ctest --preset macos-arm64
+      - name: Backtraces of crashed tests
+        if: failure()
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd build/macos-arm64
+          cut -d: -f2 Testing/Temporary/LastTestsFailed.log | while read -r name; do
+            echo "::group::$name"
+            lldb --batch -o run -k 'bt 30' -k 'register read' -k 'disassemble --pc' -k quit \
+              "$(find tests -name "$name" -type f)" < /dev/null 2>&1 | tail -90
+            echo "::endgroup::"
+          done
       - name: Verify architecture
         run: lipo -info build/macos-arm64/app/WindTerm-Weifan.app/Contents/MacOS/WindTerm-Weifan | grep arm64
       - name: Package (unsigned unless signing secrets are configured)
@@ -124,6 +136,18 @@ jobs:
         run: cmake --build --preset windows-msvc -- -k 0 # report the errors of all files
       - name: Test
         run: ctest --preset windows-msvc
+      - name: Output of failed GUI tests
+        if: failure()
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: | # Qt Test does not reliably write to ctest's pipe on Windows
+          Get-ChildItem build/windows-msvc/tests/app -Filter 'wt_*_tests.exe' -Recurse | ForEach-Object {
+            "== $($_.BaseName)"
+            & $_.FullName -o "$($_.BaseName).txt,txt" | Out-Host
+            "exit code $LASTEXITCODE"
+            if (Test-Path "$($_.BaseName).txt") { Get-Content "$($_.BaseName).txt" }
+          }
       - name: Package
         shell: pwsh
         run: tools/package/package-windows.ps1 -SkipTests
