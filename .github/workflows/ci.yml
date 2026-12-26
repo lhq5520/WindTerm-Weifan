@@ -121,7 +121,7 @@ jobs:
       - name: Configure (vcpkg installs libssh2 and OpenSSL from vcpkg.json)
         run: cmake --preset windows-msvc -DWT_WARNINGS_AS_ERRORS=ON -DWT_ENABLE_SSH=ON -DWT_ENABLE_VAULT=ON
       - name: Build
-        run: cmake --build --preset windows-msvc
+        run: cmake --build --preset windows-msvc -- -k 0 # report the errors of all files
       - name: Test
         run: ctest --preset windows-msvc
       - name: Package
