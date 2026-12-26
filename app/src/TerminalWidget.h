@@ -137,6 +137,7 @@ Q_SIGNALS:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void showEvent(QShowEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void keyReleaseEvent(QKeyEvent* event) override;
@@ -188,6 +189,9 @@ private:
     // Sixel and kitty images with a negative (belowText) or non-negative z-index.
     void drawImages(QPainter& painter, const std::vector<const wt::terminal::Terminal::Image*>& images,
                     std::int64_t top, int firstRow, int lastRow, bool belowText) const;
+    // Shows the animation frames that are due and schedules the next ones (while visible).
+    void advanceAnimations();
+    void repaintDamage(bool everything);
     // Kitty images shown through Unicode placeholders in the line painted at `y`.
     void drawPlaceholders(QPainter& painter, const wt::terminal::Line& line, int y) const;
     void pruneImageCache(const std::vector<const wt::terminal::Terminal::Image*>& images) const;
@@ -268,6 +272,7 @@ private:
     bool m_cursorBlinkOn = true;
     QTimer m_blinkTimer;
     QTimer m_flashTimer; // visual bell
+    QTimer m_animationTimer; // next frame of a kitty animation
     // Synchronized output (?2026): repaint at the latest after this fallback fires.
     QTimer m_syncTimer;
 };

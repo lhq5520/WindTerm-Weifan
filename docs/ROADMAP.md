@@ -122,7 +122,8 @@ Status as of 2026-12-26. "Verified" means covered by automated tests on Linux x8
 - [x] **Graphics:** Sixel (VT340 palette, HLS/RGB, raster attributes, DECSDM, XTSMGRAPHICS) and the
       kitty graphics protocol (direct transmission, RGB/RGBA/PNG, chunks, zlib, placements with
       source rectangles, scaling, offsets and z-index, deletion, queries, feature queries), Unicode
-      placeholders (`U=1`: images inside tmux, vim, ...)
+      placeholders (`U=1`: images inside tmux, vim, ...; tried with tmux 3.8a), animation (frames,
+      partial updates, composition, playback by the terminal or the client)
 - [x] **SFTP:** whole folders upload and download
 - [x] **Reflow:** the DECSC saved cursor follows its text
 - [x] **Packaging:** RPM spec, PKGBUILD, Flatpak manifest, AppStream metainfo; inside Flatpak local
@@ -135,7 +136,7 @@ Status as of 2026-12-26. "Verified" means covered by automated tests on Linux x8
       ssh-agent (`ssh-add ~/.ssh/id_ed25519_sk`).
 - [ ] Glyph atlas / GPU rendering (painting uses QPainter with Qt's glyph cache);
       benchmark-driven tuning with `benchmark/urandom_test.sh`.
-- [ ] Kitty graphics: animation, and file / shared-memory transmission (the
+- [ ] Kitty graphics: relative placements, the scaling filter (`k`) and file / shared-memory transmission (the
       last on purpose: a remote program could otherwise display local files).
 - [ ] Translations other than Simplified Chinese.
 

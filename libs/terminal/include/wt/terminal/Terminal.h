@@ -6,6 +6,7 @@
 #include "wt/terminal/Sixel.h"
 #include "wt/terminal/VtParser.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -187,6 +188,10 @@ public:
     bool isPlaceholder(const Cell& cell) const { return cellText(cell).front() == kKittyPlaceholder; }
     std::size_t virtualPlacementCount() const { return m_virtualPlacements.size(); }
     bool hasVirtualPlacement(const Bitmap* bitmap) const;
+    // Kitty animations: shows the frames that are due at `now` and returns the time until the next
+    // one, or nothing when no animation is running. The view calls it after output and when that
+    // time has passed; changed frames are reported as damage.
+    std::optional<std::chrono::milliseconds> advanceAnimations(std::chrono::steady_clock::time_point now);
     // PNG decoding for kitty graphics comes from the GUI layer, keeping the model dependency-free.
     void setPngDecoder(std::function<std::optional<Bitmap>(std::string_view png)> decoder) {
         m_kittyDecoders.png = std::move(decoder);
@@ -283,10 +288,31 @@ private:
     // Kitty graphics protocol (APC G ...).
     struct KittyImage {
         std::uint32_t number = 0;
-        std::shared_ptr<const Bitmap> bitmap;
+        std::shared_ptr<const Bitmap> bitmap; // the frame that is shown
         std::uint64_t serial = 0; // transmission order, for evicting the oldest
         bool anonymous = false;   // sent without i / I: freed once it is not shown
+
+        // Animation (a=f, a=a, a=c). The root frame is the transmitted image; all have its size.
+        struct Frame {
+            std::shared_ptr<const Bitmap> bitmap;
+            int gap = 0; // milliseconds until the next frame; 0: skipped while running
+        };
+        enum class Animation : std::uint8_t { Stopped, Loading, Running };
+        std::vector<Frame> frames;
+        std::size_t currentFrame = 0;
+        Animation animation = Animation::Stopped;
+        int maxLoops = 0; // 0 = forever
+        int loops = 0;
+        std::optional<std::chrono::steady_clock::time_point> shownAt; // when the frame appeared
+
+        std::size_t bytes() const;
     };
+    // These return an error ("ECODE:message") or "".
+    std::string kittyAddFrame(const KittyCommand& command, std::string data, std::uint32_t imageId);
+    std::string kittyControlAnimation(const KittyCommand& command, std::uint32_t imageId);
+    std::string kittyComposeFrames(const KittyCommand& command, std::uint32_t imageId);
+    void kittyDeleteFrame(const KittyCommand& command);
+    void kittyShowFrame(std::uint32_t imageId, std::size_t index);
     // Prototype for Unicode placeholders (a=p,U=1): not on the screen itself.
     struct VirtualPlacement {
         std::uint32_t image = 0;
@@ -314,7 +340,7 @@ private:
     std::string kittyPut(const KittyCommand& command, std::uint32_t imageId);
     void kittyDelete(const KittyCommand& command);
     void kittyRespond(const KittyCommand& command, std::uint32_t imageId, std::string_view error);
-    void kittyEnforceQuota();
+    void kittyEnforceQuota(std::uint32_t keep); // never evicts the image `keep`
     std::uint32_t kittyNewestWithNumber(std::uint32_t number) const;
     void resetKittyGraphics();
     // Mode 2027: makes the just-printed narrow cell at `col` two cells wide (emoji presentation).

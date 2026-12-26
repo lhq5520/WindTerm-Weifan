@@ -6,6 +6,7 @@
 #include "wt/terminal/KittyGraphics.h"
 #include "wt/terminal/Terminal.h"
 
+#include <chrono>
 #include <limits>
 #include <string>
 #include <utility>
@@ -196,8 +197,9 @@ WT_TEST(kitty_numbers_queries_and_errors) {
     WT_CHECK_EQ(f.take(), std::string(APC "i=45;OK" ST)); // a virtual placement: nothing more is shown
     WT_CHECK_EQ(f.t.imageCount(), std::size_t(1));
     WT_CHECK_EQ(f.t.virtualPlacementCount(), std::size_t(1));
-    f.t.feed(APC "a=f,i=45;" ST);
-    WT_CHECK_EQ(f.take(), std::string(APC "i=45;EINVAL:animation is not supported" ST));
+    f.t.feed(APC "a=f,i=99,f=24,s=1,v=1;AAAA" ST APC "a=a,i=99,s=3;" ST APC "a=c,i=99,r=1,c=2;" ST);
+    const std::string missing = APC "i=99;ENOENT:no such image" ST;
+    WT_CHECK_EQ(f.take(), missing + missing + missing);
     // Anonymous images are shown without any answer.
     f.t.feed(APC "a=T,f=24,s=1,v=1;AAAA" ST);
     WT_CHECK_EQ(f.take(), std::string());
@@ -419,7 +421,10 @@ WT_TEST(kitty_feature_queries) {
     Fixture f;
     f.t.feed(APC "a=q,i=31,e=T,U=1,C=1,k=2;" ST);
     WT_CHECK_EQ(f.take(), std::string(APC "i=31,e=T,C=1,U=1;OK" ST));
-    f.t.feed(APC "a=q,i=32,e=f,r=1;" ST); // no animation
+    f.t.feed(APC "a=q,i=32,e=f,r=1,X=1,Y=4278190335;" ST APC "a=q,i=32,e=a,s=3,v=1;" ST APC "a=q,i=32,e=c,C=1;" ST);
+    WT_CHECK_EQ(f.take(), std::string(APC "i=32,e=f,X=1,Y=4278190335,r=1;OK" ST APC "i=32,e=a,s=3,v=1;OK" ST APC
+                                          "i=32,e=c,C=1;OK" ST));
+    f.t.feed(APC "a=q,i=32,e=w,r=1;" ST); // no such action
     WT_CHECK_EQ(f.take(), std::string(APC "i=32;OK" ST));
     f.t.feed(APC "a=q,i=33,e=t,f=100,t=f,U=1;" ST); // no PNG decoder, no files, not a placing action
     WT_CHECK_EQ(f.take(), std::string(APC "i=33,e=t;OK" ST));
@@ -431,11 +436,135 @@ WT_TEST(kitty_feature_queries) {
     WT_CHECK_EQ(f.t.kittyImageCount(), std::size_t(1));
 }
 
+WT_TEST(kitty_compose_bitmap) {
+    Bitmap target{2, 2, {0xFF000000u, 0xFF000000u, 0x00000000u, 0x80FF0000u}};
+    const Bitmap source{2, 2, {0x80FFFFFFu, 0xFF112233u, 0x40102030u, 0x800000FFu}};
+    composeBitmap(target, source, 0, 0, 2, 2, 0, 0, false);
+    WT_CHECK_EQ(target.pixels[0], 0xFF808080u); // half transparent white over black
+    WT_CHECK_EQ(target.pixels[1], 0xFF112233u);
+    WT_CHECK_EQ(target.pixels[2], 0x40102030u); // over nothing
+    WT_CHECK_EQ(target.pixels[3] >> 24, 0xC0u);
+    composeBitmap(target, source, 0, 0, 2, 2, 1, 1, true); // clipped, copied with its alpha
+    WT_CHECK_EQ(target.pixels[3], 0x80FFFFFFu);
+    WT_CHECK_EQ(target.pixels[0], 0xFF808080u);
+    composeBitmap(target, source, 5, 0, 2, 2, 0, 0, true); // outside: nothing happens
+    composeBitmap(target, source, 0, 0, 2, 2, 0, 7, true);
+    WT_CHECK_EQ(target.pixels[0], 0xFF808080u);
+}
+
+namespace {
+
+// Base64 of one RGB pixel, twice (a 2 x 1 image).
+constexpr const char* kRed = "/wAA/wAA";
+constexpr const char* kGreen = "AP8AAP8A";
+constexpr const char* kBlue = "AAD/AAD/";
+
+// A shown 2 x 1 image with id 1 and frames red, green, blue (gaps 0, 50, 100 ms).
+void feedAnimation(Fixture& f) {
+    f.t.feed(std::string(APC "a=T,f=24,s=2,v=1,i=1,q=2;") + kRed + ST);
+    f.t.feed(std::string(APC "a=f,f=24,s=2,v=1,i=1,z=50,q=2;") + kGreen + ST);
+    f.t.feed(std::string(APC "a=f,f=24,s=2,v=1,i=1,z=100,q=2;") + kBlue + ST);
+}
+
+std::uint32_t shown(const Fixture& f, int x = 0) {
+    return pixel(*f.image(1)->bitmap, x, 0);
+}
+
+} // namespace
+
+WT_TEST(kitty_animation_frames_are_composed) {
+    Fixture f;
+    feedAnimation(f);
+    WT_CHECK_EQ(shown(f), 0xFFFF0000u);
+    f.t.feed(APC "a=a,i=1,c=3;" ST); // client driven
+    WT_CHECK_EQ(f.take(), std::string(APC "i=1;OK" ST));
+    WT_CHECK_EQ(shown(f), 0xFF0000FFu);
+    // A one-pixel change (opaque red, RGBA) on top of frame 2, sent in two chunks.
+    f.t.feed(APC "a=f,i=1,c=2,x=1,s=1,v=1,f=32,m=1,q=2;/wAA" ST APC "a=f,m=0;/w==" ST);
+    f.t.feed(APC "a=a,i=1,c=4,q=2;" ST);
+    WT_CHECK_EQ(shown(f, 0), 0xFF00FF00u);
+    WT_CHECK_EQ(shown(f, 1), 0xFFFF0000u);
+    // A background colour (RGBA) below a partial frame; editing the frame that is shown.
+    f.t.feed(APC "a=f,i=1,Y=16711816,x=1,s=1,v=1,f=24,q=2;/wAA" ST APC "a=a,i=1,c=5,q=2;" ST);
+    WT_CHECK_EQ(shown(f, 0), 0x8800FF00u);
+    f.t.takeDamage();
+    f.t.feed(APC "a=f,i=1,r=5,s=1,v=1,f=24,q=2;AAD/" ST);
+    WT_CHECK_EQ(shown(f, 0), 0xFF0000FFu);
+    WT_CHECK_EQ(shown(f, 1), 0xFFFF0000u);
+    const auto damage = f.t.takeDamage();
+    WT_CHECK(!damage.full && damage.rows == std::vector<int>{0}); // only the image's rows
+    // Errors.
+    f.t.feed(APC "a=f,i=1,c=9,s=1,v=1,f=24;AAAA" ST APC "a=a,i=1,c=9;" ST);
+    WT_CHECK_EQ(f.take(), std::string(APC "i=1;ENOENT:no such frame" ST APC "i=1;ENOENT:no such frame" ST));
+    // Composing: the second pixel of frame 1 onto the first of frame 5.
+    f.t.feed(APC "a=c,i=1,r=1,c=5,w=1,h=1,X=1;" ST);
+    WT_CHECK_EQ(f.take(), std::string(APC "i=1;OK" ST));
+    WT_CHECK_EQ(shown(f, 0), 0xFFFF0000u);
+    f.t.feed(APC "a=c,i=1,r=1,c=5,w=2,X=1;" ST APC "a=c,i=1,r=5,c=5;" ST APC "a=c,i=1,r=8,c=5;" ST);
+    WT_CHECK_EQ(f.take(), std::string(APC "i=1;EINVAL:the rectangle is outside the image" ST APC
+                                          "i=1;EINVAL:the rectangles overlap" ST APC "i=1;ENOENT:no such frame" ST));
+}
+
+WT_TEST(kitty_animation_runs) {
+    using namespace std::chrono_literals;
+    Fixture f;
+    feedAnimation(f);
+    const auto start = std::chrono::steady_clock::time_point{} + 1h;
+    WT_CHECK(!f.t.advanceAnimations(start).has_value()); // stopped
+    f.t.feed(APC "a=a,i=1,s=3,v=3,q=2;" ST);             // two loops
+    // The root frame has no gap: it is skipped at once.
+    WT_CHECK(f.t.advanceAnimations(start) == 50ms);
+    WT_CHECK_EQ(shown(f), 0xFF00FF00u);
+    WT_CHECK(f.t.advanceAnimations(start + 20ms) == 30ms);
+    WT_CHECK_EQ(shown(f), 0xFF00FF00u);
+    WT_CHECK(f.t.advanceAnimations(start + 50ms) == 100ms);
+    WT_CHECK_EQ(shown(f), 0xFF0000FFu);
+    WT_CHECK(f.t.advanceAnimations(start + 150ms) == 50ms);
+    WT_CHECK_EQ(shown(f), 0xFF00FF00u);
+    f.t.advanceAnimations(start + 200ms);
+    WT_CHECK(!f.t.advanceAnimations(start + 300ms).has_value()); // done, on the last frame
+    WT_CHECK_EQ(shown(f), 0xFF0000FFu);
+    WT_CHECK(!f.t.advanceAnimations(start + 900ms).has_value());
+    // Loading mode waits at the last frame until another one arrives; a gap for the root frame.
+    f.t.feed(APC "a=a,i=1,s=1,q=2;" ST APC "a=a,i=1,s=2,v=1,c=3,q=2;" ST APC "a=a,i=1,r=1,z=70,q=2;" ST);
+    WT_CHECK(f.t.advanceAnimations(start + 1000ms) == 100ms);
+    WT_CHECK(!f.t.advanceAnimations(start + 1100ms).has_value());
+    f.t.feed(std::string(APC "a=f,f=24,s=2,v=1,i=1,q=2;") + kGreen + ST);
+    WT_CHECK(f.t.advanceAnimations(start + 1200ms) == 40ms); // the default gap
+    WT_CHECK_EQ(shown(f), 0xFF00FF00u);
+    f.t.feed(APC "a=a,i=1,s=3,q=2;" ST);
+    WT_CHECK(f.t.advanceAnimations(start + 1240ms) == 70ms);
+    WT_CHECK_EQ(shown(f), 0xFFFF0000u);
+    // Nothing runs while the image is not shown.
+    f.t.feed(APC "a=d;" ST);
+    WT_CHECK(!f.t.advanceAnimations(start + 2000ms).has_value());
+}
+
+WT_TEST(kitty_animation_frame_deletion) {
+    Fixture f;
+    feedAnimation(f);
+    f.t.feed(APC "a=a,i=1,c=2,q=2;" ST APC "a=d,d=f,i=1,r=1;" ST); // the root: green takes its place
+    WT_CHECK_EQ(shown(f), 0xFF00FF00u);
+    f.t.feed(APC "a=d,d=f,i=1,r=1;" ST);
+    WT_CHECK_EQ(shown(f), 0xFF0000FFu);
+    f.t.feed(APC "a=d,d=f,i=1;" ST); // the last one stays with the lower case
+    WT_CHECK_EQ(f.t.imageCount(), std::size_t(1));
+    f.t.feed(APC "a=d,d=F,i=1;" ST);
+    WT_CHECK_EQ(f.t.imageCount(), std::size_t(0));
+    WT_CHECK_EQ(f.t.kittyImageCount(), std::size_t(0));
+    // A delete command aborts an unfinished transmission.
+    f.t.feed(APC "a=t,f=24,s=2,v=1,i=5,m=1;AAAA" ST APC "a=d;" ST);
+    f.t.feed(APC "a=t,f=24,s=1,v=1,i=6;AAAA" ST);
+    WT_CHECK_EQ(f.take(), std::string(APC "i=6;OK" ST));
+    WT_CHECK_EQ(f.t.kittyImageCount(), std::size_t(1));
+}
+
 WT_TEST(kitty_random_commands_are_harmless) {
     static constexpr const char* kPieces[] = {"a=T", "a=t", "a=p", "a=d", "a=q", "a=f", "f=24", "f=32", "f=100",
                                               "s=1", "s=3", "v=1", "v=2", "i=1", "i=2", "I=4", "p=1", "m=1", "m=0",
                                               "q=1", "c=3", "r=2", "x=1", "y=2", "w=5", "h=0", "X=99", "Y=7", "C=1",
-                                              "z=-1", "U=1", "o=z", "t=f", "d=A", "d=i", "d=p", "d=r", "e=T", "garbage", ""};
+                                              "z=-1", "U=1", "o=z", "t=f", "d=A", "d=i", "d=p", "d=r", "e=T", "a=a", "a=c", "s=2", "v=5",
+                                              "z=9", "c=1", "r=1", "d=f", "d=F", "garbage", ""};
     static constexpr const char* kPayloads[] = {"", "AAAA", "/wAAAP8A", "AAAAAAAAAAAAAAAA", "@@", "eJz7z8DA8J8BAAf+Af8="};
     std::uint32_t state = 777;
     auto next = [&state] {
@@ -450,6 +579,7 @@ WT_TEST(kitty_random_commands_are_harmless) {
             control += (i ? "," : "") + std::string(kPieces[next() % std::size(kPieces)]);
         }
         f.t.feed(std::string(APC) + control + ";" + kPayloads[next() % std::size(kPayloads)] + ST);
+        f.t.advanceAnimations(std::chrono::steady_clock::time_point{} + std::chrono::milliseconds(round * 7));
         if (next() % 50 == 0) {
             f.t.feed("\r\n");
         }

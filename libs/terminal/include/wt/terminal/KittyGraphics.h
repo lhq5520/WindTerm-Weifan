@@ -33,6 +33,7 @@ struct KittyCommand {
     int h = 0;
     int offsetX = 0; // X, Y: pixel offset inside the first cell
     int offsetY = 0;
+    std::uint32_t background = 0; // Y for a=f: RGBA colour of the canvas a frame is composed on
     int columns = 0; // c, r: cells to fill (0 = from the image size)
     int rows = 0;
     bool keepCursor = false;         // C=1: the cursor does not move
@@ -75,6 +76,11 @@ struct KittyDecodeResult {
 // Decodes transmitted (base64-decoded) data according to the command's format and compression.
 KittyDecodeResult decodeKittyImage(const KittyCommand& command, std::string data, const KittyDecoders& decoders,
                                    const KittyLimits& limits = {});
+
+// Draws the w x h rectangle of `source` at (sourceX, sourceY) onto `target` at (x, y), clipped to
+// both bitmaps: alpha blended, or with `replace` copied as it is.
+void composeBitmap(Bitmap& target, const Bitmap& source, int sourceX, int sourceY, int w, int h, int x, int y,
+                   bool replace);
 
 // zlib inflate that gives up beyond `limit` output bytes; nullopt on errors or without zlib.
 std::optional<std::string> inflateZlib(std::string_view data, std::size_t limit);

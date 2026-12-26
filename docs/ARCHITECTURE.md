@@ -153,6 +153,10 @@ The model has no image libraries: PNG decoding is a hook (`Terminal::setPngDecod
 premultiplied `QImage`s once (cached per bitmap) and draws negative z-indices before the text and
 the rest after it, scaled from the cell size at placement time to the current one.
 
+Animations keep every frame as a full bitmap. The model has no clock: `TerminalWidget` calls
+`Terminal::advanceAnimations(now)` after output and from a timer set to the time it returns, only
+while the widget is visible; frame changes are reported as row damage.
+
 Virtual placements (`U=1`) are kept apart from the placed images: they have no position. A text cell
 with U+10EEEE names the image (foreground colour), the placement (underline colour) and the part to
 show (combining marks); `Terminal::placeholderRuns()` resolves a line's cells while painting. Before a

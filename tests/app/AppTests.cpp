@@ -360,6 +360,35 @@ private Q_SLOTS:
         session.terminate();
     }
 
+    void kittyAnimationPlays() {
+        // Red (skipped: no gap), then blue and green in turn, driven by the widget's timer.
+        TerminalSession session;
+        TerminalWidget widget;
+        QVERIFY(session.start(shellOptions(QStringLiteral(
+            "printf '\\033_Ga=T,f=24,s=1,v=1,i=1,c=4,r=2,q=2;/wAA\\033\\\\"
+            "\\033_Ga=f,f=24,s=1,v=1,i=1,z=150,q=2;AAD/\\033\\\\"
+            "\\033_Ga=f,f=24,s=1,v=1,i=1,z=150,q=2;AP8A\\033\\\\"
+            "\\033_Ga=a,i=1,s=3,q=2;\\033\\\\ok'; sleep 5"))));
+        widget.setSession(&session);
+        widget.resize(widget.sizeForGrid(10, 40));
+        widget.show();
+        auto color = [&] {
+            const QImage image = widget.viewport()->grab().toImage();
+            return image.pixelColor(cellCenter(widget, 0, 1) * image.devicePixelRatio());
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(color(), QColor(0, 0, 255), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(color(), QColor(0, 255, 0), 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(color(), QColor(0, 0, 255), 2000);
+        // Nothing moves while the widget is hidden; it goes on when it is shown again.
+        widget.hide();
+        const auto revision = session.terminal().revision();
+        QTest::qWait(400);
+        QCOMPARE(session.terminal().revision(), revision);
+        widget.show();
+        QTRY_COMPARE_WITH_TIMEOUT(color(), QColor(0, 255, 0), 2000);
+        session.terminate();
+    }
+
     void closedOutputDoesNotBlockAndHangsUpChild() {
         TerminalSession session;
         QSignalSpy finished(&session, &TerminalSession::finished);

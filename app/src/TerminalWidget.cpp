@@ -23,6 +23,7 @@
 #include <QStyleHints>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <optional>
 
@@ -210,6 +211,16 @@ TerminalWidget::TerminalWidget(QWidget* parent) : QAbstractScrollArea(parent) {
     m_flashTimer.setInterval(kVisualBellMs);
     connect(&m_flashTimer, &QTimer::timeout, this, [this] { viewport()->update(); });
 
+    m_animationTimer.setSingleShot(true);
+    m_animationTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_animationTimer, &QTimer::timeout, this, [this] {
+        // (In the middle of a synchronized update, onOutput() goes on when it ends.)
+        if (m_session && !m_session->terminal().modes().synchronizedOutput) {
+            advanceAnimations();
+            repaintDamage(!isScrolledToBottom());
+        }
+    });
+
     m_appearance.font = TerminalAppearance::defaultFont();
     setAppearance(m_appearance);
 }
@@ -248,6 +259,7 @@ void TerminalWidget::setSession(TerminalSession* session) {
         updateGridSize();
     }
     updateScrollBar(true);
+    advanceAnimations();
     viewport()->update();
 }
 
@@ -354,13 +366,12 @@ void TerminalWidget::onOutput() {
     }
 
     // Repaint only the rows that changed, plus where the cursor was and is.
-    const Terminal::Damage damage = term.takeDamage();
-    if (damage.full || !atBottom || m_wheelAccumulator != 0) {
-        viewport()->update();
+    advanceAnimations();
+    const bool everything = !atBottom || m_wheelAccumulator != 0;
+    repaintDamage(everything);
+    if (everything) {
+        viewport()->update(); // the lines shown may have moved
     } else {
-        for (int row : damage.rows) {
-            updateRow(row);
-        }
         updateRow(m_lastCursorRow);
         updateRow(term.cursor().row);
     }
@@ -370,6 +381,35 @@ void TerminalWidget::onOutput() {
         viewport()->unsetCursor();
         viewport()->setCursor(Qt::IBeamCursor);
     }
+}
+
+void TerminalWidget::repaintDamage(bool everything) {
+    const Terminal::Damage damage = m_session->terminal().takeDamage();
+    if (damage.full || (everything && !damage.rows.empty())) {
+        viewport()->update();
+        return;
+    }
+    for (int row : damage.rows) {
+        updateRow(row);
+    }
+}
+
+void TerminalWidget::advanceAnimations() {
+    if (!m_session || !isVisible()) {
+        m_animationTimer.stop();
+        return;
+    }
+    const auto next = m_session->terminal().advanceAnimations(std::chrono::steady_clock::now());
+    if (next) {
+        m_animationTimer.start(std::clamp(*next, std::chrono::milliseconds(10), std::chrono::milliseconds(60000)));
+    } else {
+        m_animationTimer.stop();
+    }
+}
+
+void TerminalWidget::showEvent(QShowEvent* event) {
+    QAbstractScrollArea::showEvent(event);
+    advanceAnimations(); // they stand still while the view is hidden
 }
 
 void TerminalWidget::onBell() {

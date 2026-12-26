@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <utility>
 
@@ -1307,6 +1308,11 @@ void Terminal::kittyGraphics(std::string_view data) {
         }
         return;
     }
+    if (m_kittyPending && command->action == 'd') {
+        m_kittyPending.reset(); // deleting aborts an unfinished transmission
+        m_kittyData.clear();
+        m_kittyDataBad = false;
+    }
     if (m_kittyPending) {
         // A continuation chunk: only its data, m and q count.
         if (!m_kittyDataBad && !appendBase64(m_kittyData, command->payload)) {
@@ -1331,7 +1337,8 @@ void Terminal::kittyGraphics(std::string_view data) {
         return;
     }
     std::string decoded;
-    const bool transmits = command->action == 't' || command->action == 'T' || command->action == 'q';
+    const bool transmits = command->action == 't' || command->action == 'T' || command->action == 'q' ||
+                           command->action == 'f';
     const bool good = !transmits || appendBase64(decoded, command->payload);
     if (transmits && command->more) {
         m_kittyPending = std::move(*command);
@@ -1380,9 +1387,14 @@ void Terminal::kittyExecute(const KittyCommand& command, std::string data) {
                                       [id](const Image& image) { return image.kittyImage == id; }),
                        m_images.end());
         removeVirtualPlacements(id);
-        m_kittyImages[id] = {command.number, std::make_shared<const Bitmap>(std::move(*decoded.bitmap)), ++m_kittySerial,
-                             command.id == 0 && command.number == 0};
-        kittyEnforceQuota();
+        KittyImage stored;
+        stored.number = command.number;
+        stored.bitmap = std::make_shared<const Bitmap>(std::move(*decoded.bitmap));
+        stored.serial = ++m_kittySerial;
+        stored.anonymous = command.id == 0 && command.number == 0;
+        stored.frames.push_back({stored.bitmap, 0});
+        m_kittyImages[id] = std::move(stored);
+        kittyEnforceQuota(id);
         std::string error;
         if (command.action == 'T') {
             error = kittyPut(command, id);
@@ -1409,7 +1421,24 @@ void Terminal::kittyExecute(const KittyCommand& command, std::string data) {
     case 'd': kittyDelete(command); return;
     case 'f':
     case 'a':
-    case 'c': kittyRespond(command, command.id, "EINVAL:animation is not supported"); return;
+    case 'c': {
+        const std::uint32_t id = command.id != 0 ? command.id : kittyNewestWithNumber(command.number);
+        if (command.id == 0 && command.number == 0) {
+            return; // nothing to address, nobody to tell
+        }
+        std::string error;
+        if (m_kittyImages.count(id) == 0) {
+            error = "ENOENT:no such image";
+        } else if (command.action == 'f') {
+            error = kittyAddFrame(command, std::move(data), id);
+        } else if (command.action == 'a') {
+            error = kittyControlAnimation(command, id);
+        } else {
+            error = kittyComposeFrames(command, id);
+        }
+        kittyRespond(command, id, error);
+        return;
+    }
     default: kittyRespond(command, command.id, "EINVAL:unknown action"); return;
     }
 }
@@ -1656,7 +1685,227 @@ void Terminal::resolvePlaceholders(Line& line) {
     }
 }
 
+// Kitty animations
+
+std::size_t Terminal::KittyImage::bytes() const {
+    constexpr std::size_t kFrameOverhead = 128; // keeps huge numbers of tiny frames in check
+    std::size_t total = 0;
+    for (const Frame& frame : frames) {
+        total += frame.bitmap->pixels.size() * sizeof(std::uint32_t) + kFrameOverhead;
+    }
+    return total;
+}
+
+std::string Terminal::kittyAddFrame(const KittyCommand& command, std::string data, std::uint32_t imageId) {
+    constexpr int kDefaultGap = 40; // milliseconds, as in kitty
+    constexpr std::size_t kMaxFrames = 4096;
+    if (command.medium != 'd') {
+        return "EINVAL:only direct transmission (t=d) is supported";
+    }
+    KittyImage& image = m_kittyImages.at(imageId);
+    const Bitmap& root = *image.frames.front().bitmap;
+    KittyCommand format = command;
+    if (format.width == 0 && format.height == 0) { // a full frame
+        format.width = root.width;
+        format.height = root.height;
+    }
+    auto decoded = decodeKittyImage(format, std::move(data), m_kittyDecoders);
+    if (!decoded.bitmap) {
+        return decoded.error;
+    }
+    const auto edited = static_cast<std::size_t>(command.rows); // r: 1-based number of an existing frame
+    const auto base = static_cast<std::size_t>(command.columns); // c: the frame to start from
+    const bool edits = edited > 0 && edited <= image.frames.size();
+    std::shared_ptr<Bitmap> canvas;
+    if (edits) {
+        canvas = std::make_shared<Bitmap>(*image.frames[edited - 1].bitmap);
+    } else {
+        if (base > image.frames.size()) {
+            return "ENOENT:no such frame";
+        }
+        if (image.frames.size() >= kMaxFrames || image.bytes() + root.pixels.size() * sizeof(std::uint32_t) > kKittyQuota) {
+            return "ENOSPC:too much animation data";
+        }
+        if (base > 0) {
+            canvas = std::make_shared<Bitmap>(*image.frames[base - 1].bitmap);
+        } else {
+            canvas = std::make_shared<Bitmap>();
+            canvas->width = root.width;
+            canvas->height = root.height;
+            const std::uint32_t rgba = command.background;
+            canvas->pixels.assign(root.pixels.size(), (rgba >> 8) | (rgba << 24)); // RGBA -> ARGB
+        }
+    }
+    const Bitmap& part = *decoded.bitmap;
+    composeBitmap(*canvas, part, 0, 0, part.width, part.height, command.x, command.y, command.offsetX == 1);
+    if (edits) {
+        KittyImage::Frame& frame = image.frames[edited - 1];
+        frame.bitmap = std::move(canvas);
+        if (command.z != 0) {
+            frame.gap = std::max(0, command.z);
+        }
+        if (edited - 1 == image.currentFrame) {
+            kittyShowFrame(imageId, image.currentFrame);
+        }
+    } else {
+        image.frames.push_back({std::move(canvas), command.z == 0 ? kDefaultGap : std::max(0, command.z)});
+        kittyEnforceQuota(imageId);
+    }
+    return {};
+}
+
+std::string Terminal::kittyControlAnimation(const KittyCommand& command, std::uint32_t imageId) {
+    KittyImage& image = m_kittyImages.at(imageId);
+    const auto count = image.frames.size();
+    if (static_cast<std::size_t>(command.rows) > count || static_cast<std::size_t>(command.columns) > count) {
+        return "ENOENT:no such frame";
+    }
+    if (command.rows > 0 && command.z != 0) {
+        image.frames[static_cast<std::size_t>(command.rows) - 1].gap = std::max(0, command.z);
+    }
+    if (command.columns > 0) {
+        kittyShowFrame(imageId, static_cast<std::size_t>(command.columns) - 1);
+        image.shownAt.reset();
+    }
+    if (command.height > 0) { // v: 1 = forever, n = n - 1 loops
+        image.maxLoops = command.height - 1;
+    }
+    switch (command.width) { // s
+    case 1:
+        image.animation = KittyImage::Animation::Stopped;
+        image.loops = 0;
+        break;
+    case 2:
+    case 3:
+        if (image.animation == KittyImage::Animation::Stopped) {
+            image.shownAt.reset();
+        }
+        image.animation = command.width == 2 ? KittyImage::Animation::Loading : KittyImage::Animation::Running;
+        break;
+    default: break;
+    }
+    return {};
+}
+
+std::string Terminal::kittyComposeFrames(const KittyCommand& command, std::uint32_t imageId) {
+    KittyImage& image = m_kittyImages.at(imageId);
+    const auto source = static_cast<std::size_t>(command.rows);
+    const auto target = static_cast<std::size_t>(command.columns);
+    if (source == 0 || target == 0 || source > image.frames.size() || target > image.frames.size()) {
+        return "ENOENT:no such frame";
+    }
+    const Bitmap& from = *image.frames[source - 1].bitmap;
+    const std::int64_t w = command.w > 0 ? command.w : from.width;
+    const std::int64_t h = command.h > 0 ? command.h : from.height;
+    if (command.offsetX + w > from.width || command.offsetY + h > from.height || command.x + w > from.width ||
+        command.y + h > from.height) {
+        return "EINVAL:the rectangle is outside the image";
+    }
+    if (source == target && std::abs(static_cast<std::int64_t>(command.offsetX) - command.x) < w &&
+        std::abs(static_cast<std::int64_t>(command.offsetY) - command.y) < h) {
+        return "EINVAL:the rectangles overlap";
+    }
+    auto canvas = std::make_shared<Bitmap>(*image.frames[target - 1].bitmap);
+    composeBitmap(*canvas, from, command.offsetX, command.offsetY, static_cast<int>(w), static_cast<int>(h), command.x,
+                  command.y, command.keepCursor); // C=1: replace
+    image.frames[target - 1].bitmap = std::move(canvas);
+    if (target - 1 == image.currentFrame) {
+        kittyShowFrame(imageId, image.currentFrame);
+    }
+    return {};
+}
+
+void Terminal::kittyDeleteFrame(const KittyCommand& command) {
+    const std::uint32_t id = command.id != 0 ? command.id : kittyNewestWithNumber(command.number);
+    const auto it = m_kittyImages.find(id);
+    if (it == m_kittyImages.end()) {
+        return;
+    }
+    KittyImage& image = it->second;
+    if (image.frames.size() == 1) {
+        if (command.deleteWhat == 'F') { // the last frame: the image goes
+            std::erase_if(m_images, [id](const Image& placed) { return placed.kittyImage == id; });
+            removeVirtualPlacements(id);
+            m_kittyImages.erase(it);
+            markFullDamage();
+        }
+        return;
+    }
+    const std::size_t index = std::clamp<std::size_t>(static_cast<std::size_t>(command.rows), 1, image.frames.size()) - 1;
+    image.frames.erase(image.frames.begin() + static_cast<std::ptrdiff_t>(index));
+    std::size_t current = image.currentFrame;
+    if (current > index || current == image.frames.size()) {
+        --current;
+    }
+    kittyShowFrame(id, current);
+}
+
+void Terminal::kittyShowFrame(std::uint32_t imageId, std::size_t index) {
+    KittyImage& image = m_kittyImages.at(imageId);
+    image.currentFrame = index;
+    if (image.bitmap == image.frames[index].bitmap) {
+        return;
+    }
+    image.bitmap = image.frames[index].bitmap;
+    ++m_revision;
+    const bool alternate = isAlternateScreen();
+    for (Image& placed : m_images) {
+        if (placed.kittyImage != imageId) {
+            continue;
+        }
+        placed.bitmap = image.bitmap;
+        const std::int64_t first = placed.row - screenStart();
+        if (placed.alternate == alternate && first < m_rows) {
+            markDirty(static_cast<int>(std::max<std::int64_t>(first, 0)),
+                      static_cast<int>(std::min<std::int64_t>(first + placed.rows - 1, m_rows - 1)));
+        }
+    }
+    if (std::any_of(m_virtualPlacements.begin(), m_virtualPlacements.end(),
+                    [imageId](const VirtualPlacement& placed) { return placed.image == imageId; })) {
+        markFullDamage(); // its placeholders can be anywhere
+    }
+}
+
+std::optional<std::chrono::milliseconds> Terminal::advanceAnimations(std::chrono::steady_clock::time_point now) {
+    using std::chrono::milliseconds;
+    std::optional<milliseconds> next;
+    for (auto& [id, image] : m_kittyImages) {
+        if (image.animation == KittyImage::Animation::Stopped || image.frames.size() < 2 ||
+            (image.maxLoops > 0 && image.loops >= image.maxLoops) || !kittyImagePlaced(id) ||
+            std::none_of(image.frames.begin(), image.frames.end(), [](const auto& frame) { return frame.gap > 0; })) {
+            continue;
+        }
+        if (!image.shownAt) {
+            image.shownAt = now;
+        }
+        if (now >= *image.shownAt + milliseconds(image.frames[image.currentFrame].gap)) {
+            std::size_t index = image.currentFrame;
+            bool halted = false;
+            do {
+                index = (index + 1) % image.frames.size();
+                if (index == 0) {
+                    // Past the last frame: wait for more frames, or start the next loop.
+                    halted = image.animation == KittyImage::Animation::Loading ||
+                             (++image.loops >= image.maxLoops && image.maxLoops > 0);
+                }
+            } while (!halted && image.frames[index].gap == 0);
+            if (halted) {
+                continue; // stays on the current frame
+            }
+            kittyShowFrame(id, index);
+            image.shownAt = now;
+        }
+        const auto due = std::chrono::ceil<milliseconds>(*image.shownAt + milliseconds(image.frames[image.currentFrame].gap) - now);
+        next = next ? std::min(*next, due) : due;
+    }
+    return next;
+}
+
 void Terminal::kittyDelete(const KittyCommand& command) {
+    if (command.deleteWhat == 'f' || command.deleteWhat == 'F') {
+        kittyDeleteFrame(command);
+        return;
+    }
     const char what = command.deleteWhat;
     const bool freeData = what >= 'A' && what <= 'Z';
     const char kind = static_cast<char>(freeData ? what - 'A' + 'a' : what);
@@ -1689,7 +1938,7 @@ void Terminal::kittyDelete(const KittyCommand& command) {
         case 'y': return shown && cellRow >= image.row && cellRow < image.row + image.rows;
         case 'z': return shown && image.z == command.z;
         case 'r': return inRange(image.kittyImage);
-        default: return false; // 'f' (animation frames) and unknown kinds
+        default: return false; // unknown kinds
         }
     };
     const auto before = m_images.size();
@@ -1728,21 +1977,21 @@ std::uint32_t Terminal::kittyNewestWithNumber(std::uint32_t number) const {
     return id;
 }
 
-void Terminal::kittyEnforceQuota() {
+void Terminal::kittyEnforceQuota(std::uint32_t keep) {
     auto bytes = [this] {
         std::size_t total = 0;
         for (const auto& entry : m_kittyImages) {
-            total += entry.second.bitmap->pixels.size() * sizeof(std::uint32_t);
+            total += entry.second.bytes();
         }
         return total;
     };
-    // Evict the oldest images, those that are not shown first. The image transmitted last (the
-    // newest serial) is never evicted, or a transmission could vanish right away.
+    // Evict the oldest images, those that are not shown first. The image just
+    // transmitted (or extended by a frame) is never evicted, or it could vanish right away.
     while (m_kittyImages.size() > kMaxKittyImages || bytes() > kKittyQuota) {
         auto victim = m_kittyImages.end();
         bool victimPlaced = true;
         for (auto it = m_kittyImages.begin(); it != m_kittyImages.end(); ++it) {
-            if (it->second.serial == m_kittySerial) {
+            if (it->first == keep) {
                 continue;
             }
             const bool itPlaced = kittyImagePlaced(it->first);

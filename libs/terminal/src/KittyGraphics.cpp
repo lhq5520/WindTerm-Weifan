@@ -98,7 +98,9 @@ std::optional<KittyCommand> parseKittyCommand(std::string_view data) {
         case 'w': command.w = clampInt(number); break;
         case 'h': command.h = clampInt(number); break;
         case 'X': command.offsetX = clampInt(number); break;
-        case 'Y': command.offsetY = clampInt(number); break;
+        case 'Y': command.offsetY = clampInt(number);
+            command.background = clampU32(number);
+            break;
         case 'c': command.columns = clampInt(number); break;
         case 'r': command.rows = clampInt(number); break;
         case 'C': command.keepCursor = number == 1; break;
@@ -122,8 +124,11 @@ std::string kittySupportedFeatures(std::string_view control, bool pngSupported) 
     const bool transmits = action == 't' || action == 'T';
     const bool places = action == 'p' || action == 'T';
     const bool deletes = action == 'd';
-    if (!transmits && !places && !deletes) {
-        return {}; // animation (f, a, c) and unknown actions
+    const bool frames = action == 'f';
+    const bool animates = action == 'a';
+    const bool composes = action == 'c';
+    if (!transmits && !places && !deletes && !frames && !animates && !composes) {
+        return {};
     }
     std::string reply = std::string("e=") + action;
     auto add = [&reply](bool supported, char key, const std::string& value) {
@@ -136,24 +141,27 @@ std::string kittySupportedFeatures(std::string_view control, bool pngSupported) 
     };
     // Default values are never reported.
     const KittyLimits limits;
-    add(transmits && (command->format == 24 || (command->format == 100 && pngSupported)), 'f',
+    add((transmits || frames) && (command->format == 24 || (command->format == 100 && pngSupported)), 'f',
         std::to_string(command->format));
-    add(transmits && command->compression == 'z' && zlibAvailable(), 'o', "z");
-    positive(transmits && command->width <= limits.maxSide, 's', command->width);
-    positive(transmits && command->height <= limits.maxSide, 'v', command->height);
+    add((transmits || frames) && command->compression == 'z' && zlibAvailable(), 'o', "z");
+    // s and v: the size of the data, or for a=a the animation state and the number of loops.
+    positive(((transmits || frames) && command->width <= limits.maxSide) || (animates && command->width <= 3), 's',
+             command->width);
+    positive(((transmits || frames) && command->height <= limits.maxSide) || animates, 'v', command->height);
     positive(places || deletes, 'p', command->placement);
-    positive(places || deletes, 'x', command->x);
-    positive(places || deletes, 'y', command->y);
-    positive(places, 'w', command->w);
-    positive(places, 'h', command->h);
-    positive(places, 'X', command->offsetX);
-    positive(places, 'Y', command->offsetY);
-    positive(places, 'c', command->columns);
-    positive(places, 'r', command->rows);
-    add((places || deletes) && command->z != 0, 'z', std::to_string(command->z));
-    add(places && command->keepCursor, 'C', "1");
+    positive(places || deletes || frames || composes, 'x', command->x);
+    positive(places || deletes || frames || composes, 'y', command->y);
+    positive(places || composes, 'w', command->w);
+    positive(places || composes, 'h', command->h);
+    positive(places || composes || (frames && command->offsetX == 1), 'X', command->offsetX);
+    positive(places || composes, 'Y', command->offsetY);
+    positive(frames, 'Y', command->background);
+    positive(places || frames || animates || composes, 'c', command->columns);
+    positive(places || frames || animates || composes, 'r', command->rows);
+    add((places || deletes || frames || animates) && command->z != 0, 'z', std::to_string(command->z));
+    add((places || composes) && command->keepCursor, 'C', "1");
     add(places && command->unicodePlaceholder, 'U', "1");
-    constexpr std::string_view kDeletes = "AiInNcCpPqQxXyYzZrR"; // ('a' is the default)
+    constexpr std::string_view kDeletes = "AiInNcCfFpPqQxXyYzZrR"; // ('a' is the default)
     add(deletes && kDeletes.find(command->deleteWhat) != std::string_view::npos, 'd',
         std::string(1, command->deleteWhat));
     return reply;
@@ -201,6 +209,48 @@ int kittyDiacriticValue(char32_t mark) {
 
 char32_t kittyDiacritic(int value) {
     return value >= 0 && value < kKittyDiacriticCount ? kDiacritics[value] : U'\0';
+}
+
+void composeBitmap(Bitmap& target, const Bitmap& source, int sourceX, int sourceY, int w, int h, int x, int y,
+                   bool replace) {
+    if (sourceX < 0 || sourceY < 0 || x < 0 || y < 0 || sourceX >= source.width || sourceY >= source.height ||
+        x >= target.width || y >= target.height) {
+        return;
+    }
+    w = std::min({w, source.width - sourceX, target.width - x});
+    h = std::min({h, source.height - sourceY, target.height - y});
+    auto blend = [](std::uint32_t over, std::uint32_t under) -> std::uint32_t {
+        const std::uint32_t alpha = over >> 24;
+        const std::uint32_t underAlpha = under >> 24;
+        if (alpha == 0xFF || underAlpha == 0) {
+            return over;
+        }
+        if (alpha == 0) {
+            return under;
+        }
+        // Straight (not premultiplied) alpha; weights are scaled by 255.
+        const std::uint32_t overWeight = alpha * 255;
+        const std::uint32_t underWeight = underAlpha * (255 - alpha);
+        const std::uint32_t total = overWeight + underWeight;
+        std::uint32_t result = ((total + 127) / 255) << 24;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            const std::uint32_t channel =
+                (((over >> shift) & 0xFF) * overWeight + ((under >> shift) & 0xFF) * underWeight + total / 2) / total;
+            result |= channel << shift;
+        }
+        return result;
+    };
+    for (int row = 0; row < h; ++row) {
+        const auto from = static_cast<std::size_t>(sourceY + row) * static_cast<std::size_t>(source.width) +
+                          static_cast<std::size_t>(sourceX);
+        const auto to = static_cast<std::size_t>(y + row) * static_cast<std::size_t>(target.width) +
+                        static_cast<std::size_t>(x);
+        for (std::size_t i = 0; i < static_cast<std::size_t>(std::max(0, w)); ++i) {
+            const std::uint32_t over = source.pixels[from + i];
+            std::uint32_t& under = target.pixels[to + i];
+            under = replace ? over : blend(over, under);
+        }
+    }
 }
 
 bool zlibAvailable() {

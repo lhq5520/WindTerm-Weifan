@@ -211,7 +211,7 @@ Programs can show images in the terminal with **Sixel** (`img2sixel`, `chafa -f 
 gnuplot's sixel terminal) or the **kitty graphics protocol** (`kitten icat`, `timg`, `chafa -f kitty`,
 yazi, ranger). Images scroll with the text and scale with the font. Kitty images must be sent
 directly in the escape sequence (`t=d`, what tools use over SSH); requests to read local files or
-shared memory are refused, as are animations.
+shared memory are refused. Animations play while their tab is visible.
 
 Inside tmux and other full-screen programs, images can be shown with kitty's **Unicode placeholders**
 (`kitten icat --unicode-placeholder`); the image then moves with the program's text. tmux needs
