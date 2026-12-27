@@ -113,7 +113,6 @@ struct WindowSettings {
     bool matchBrackets = true;  // highlight the bracket belonging to the one under the pointer/cursor
     bool highlightSyntax = false; // colour errors, warnings, addresses, ... in plain output
     bool freeType = false;      // a click moves the cursor on the command line, typing replaces selections
-    bool monitor = false;       // resource usage of the server of the active SSH session
 
     friend bool operator==(const WindowSettings&, const WindowSettings&) = default;
 };

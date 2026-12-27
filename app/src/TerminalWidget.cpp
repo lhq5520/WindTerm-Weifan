@@ -1499,6 +1499,23 @@ std::string TerminalWidget::encodeKeyEvent(const QKeyEvent* event, KeyAction act
     return bytes;
 }
 
+void TerminalWidget::expectEcho(const QString& typed, GridPoint at, int attempts) {
+    // With `this` as the context the timer never fires after the widget is destroyed.
+    QTimer::singleShot(300, this, [this, typed, at, attempts] {
+        if (!m_session || typed.trimmed().isEmpty()) {
+            return;
+        }
+        Terminal& term = m_session->terminal();
+        if (QString::fromStdString(term.textFrom(at)).startsWith(typed.trimmed())) {
+            term.markCommand(at);
+            Q_EMIT commandsChanged();
+            Q_EMIT commandSubmitted(typed);
+        } else if (attempts > 1) {
+            expectEcho(typed, at, attempts - 1); // a slow connection
+        }
+    });
+}
+
 void TerminalWidget::sendUserInput(std::string_view bytes) {
     if (!m_session || bytes.empty()) {
         return;
@@ -1527,21 +1544,7 @@ void TerminalWidget::sendUserInput(std::string_view bytes) {
             // recorded. Give the echo a moment to arrive over slow links.
             const QString typed = QString::fromStdString(submitted.front().text);
             const GridPoint at = *start;
-            // With `this` as the context the timer never fires after the widget is destroyed.
-            QTimer::singleShot(300, this, [this, typed, at] {
-                TerminalSession* session = m_session;
-                if (!session) {
-                    return;
-                }
-                const QString screen = QString::fromStdString(session->terminal().textFrom(at));
-                if (!typed.trimmed().isEmpty() && screen.startsWith(typed.trimmed())) {
-                    if (!session->terminal().isAlternateScreen()) {
-                        session->terminal().markCommand(at);
-                        Q_EMIT commandsChanged();
-                    }
-                    Q_EMIT commandSubmitted(typed);
-                }
-            });
+            expectEcho(typed, at, 5);
         } else if (start) {
             // Edited with cursor keys or recalled from the shell history: take the screen's word.
             const QString screen = QString::fromStdString(term.textFrom(*start)).trimmed();

@@ -10,8 +10,9 @@ _Hello WindTerm :rose:, hello world!_
 > sources, which remain untouched in `src/`. Features: tabs and split panes, xterm-compatible
 > emulation (truecolor, kitty keyboard, hyperlinks), scrollback search, themes, configurable
 > shortcuts, saved sessions, SSH via libssh2 (known_hosts, agent/key/password auth, jump hosts,
-> SOCKS5/HTTP proxies, automatic reconnect), an SFTP browser and an Argon2id/ChaCha20-Poly1305
-> credential vault.
+> SOCKS5/HTTP proxies, automatic reconnect), Telnet, serial and raw TCP, an SFTP browser,
+> X/Y/ZMODEM, tmux integration, command outline and folding, command palette, a server monitor,
+> session import and an Argon2id/ChaCha20-Poly1305 credential vault.
 > Quick start: `cmake --preset dev && cmake --build --preset dev && ctest --preset dev`.
 > See [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/BUILDING.md](docs/BUILDING.md),
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SECURITY.md](docs/SECURITY.md),

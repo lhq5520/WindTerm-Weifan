@@ -73,7 +73,7 @@ Status as of 2026-12-27. "Verified" means covered by automated tests on Linux x8
 ### Remaining external verification (cannot be done on the Linux build machine)
 
 - [ ] **macOS on Apple Silicon:** the build before Phase 7 was confirmed to run on an M-series
-      Mac. With Phase 7 it builds there without warnings (`-Werror`) and all 16 test suites pass
+      Mac. With Phase 7 it builds there without warnings (`-Werror`) and all test suites pass
       (2026-12-26). Still to be tried by hand: the Keychain store, `IOSSIOSPEED` serial speeds with
       a real device, IME, Option/Command handling, Retina rendering.
 - [ ] **macOS signing and notarization:** needs a Developer ID certificate and a notarytool
@@ -115,7 +115,7 @@ Status as of 2026-12-27. "Verified" means covered by automated tests on Linux x8
 - [x] **Credentials:** the vault locks itself after inactivity (default 30 minutes); passwords can
       go to the system store instead (macOS Keychain, Windows Credential Manager, Secret Service)
 - [x] **Session restore:** window layout, tabs, splits and their sessions come back on start
-- [x] **Translations:** Simplified Chinese (all 412 strings), language setting and `WT_LANGUAGE`
+- [x] **Translations:** Simplified Chinese (complete; a test checks it), language setting and `WT_LANGUAGE`
 - [x] **Kitty keyboard flags 2/4/16** (event types, alternate keys, associated text) and keypad keys
       with their KP_* codes
 - [x] **Grapheme clusters** as one character (mode 2027): emoji ZWJ sequences, flags, VS16
@@ -129,7 +129,29 @@ Status as of 2026-12-27. "Verified" means covered by automated tests on Linux x8
 - [x] **Packaging:** RPM spec, PKGBUILD, Flatpak manifest, AppStream metainfo; inside Flatpak local
       shells run on the host through `flatpak-spawn --host`
 
+## Phase 8: parity with WindTerm and MobaXterm (done, 2026-12-27)
+
+- [x] **Window:** command palette, tab search, tab menu (rename, colour, duplicate, close others),
+      quick bar, command sender, macros, paste preview, focus mode, full screen, lock screen, light and
+      dark window theme, opacity
+- [x] **Terminal:** local mode with vim keys, free type mode, timestamps, matching brackets, colours
+      for plain output, online search, command outline, folding of command output
+- [x] **Performance:** packed scrollback (980,000 lines in about 100 MB), cached rows, repaint rate
+      limited while output keeps coming
+- [x] **Sessions:** import from OpenSSH, PuTTY, MobaXterm, Xshell and SecureCRT; raw TCP; proxy
+      commands; login commands; open on start; shared SSH connections; Mosh, RDP and VNC through
+      installed programs
+- [x] **Files:** XMODEM, YMODEM and ZMODEM (tested against lrzsz), dropping files, local files panel,
+      editing remote files, panels that follow the terminal's directory
+- [x] **Servers:** resource monitor over the session's connection, ping, traceroute, lookup, port
+      check, Wake-on-LAN
+- [x] **tmux** control mode: windows as tabs, panes as splits (tested with tmux 3.8a)
+
 ## Not implemented
+
+- [ ] Compared with MobaXterm: no built-in servers (SSH, HTTP, TFTP, ...), no bundled X server or Unix
+      tools, no FTP client; RDP and VNC open in other programs instead of a tab.
+- [ ] Proxy commands on Windows.
 
 - [ ] GSSAPI/Kerberos authentication: libssh2 has no GSSAPI support.
 - [ ] Security keys without an agent (talking to the authenticator needs libfido2): add the key to

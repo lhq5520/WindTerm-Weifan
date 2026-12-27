@@ -299,6 +299,8 @@ private:
 
     // User input (keys, IME, paste): command tracking, completion, then the session.
     void sendUserInput(std::string_view bytes);
+    // Reports the command once the shell has echoed it at `at`.
+    void expectEcho(const QString& typed, wt::terminal::GridPoint at, int attempts);
     // Bytes for a key press / repeat / release in the current keyboard modes.
     std::string encodeKeyEvent(const QKeyEvent* event, wt::terminal::KeyAction action) const;
     void updateCompletion();

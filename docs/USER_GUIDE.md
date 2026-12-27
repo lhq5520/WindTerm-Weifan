@@ -43,14 +43,63 @@ Default shortcuts (change them in *Settings ▸ Keyboard*; on macOS "⌘" is Com
 | Session manager | Ctrl+Shift+M | ⌘⇧O |
 | Settings | Ctrl+, | ⌘, |
 | SFTP file browser | Ctrl+Shift+B | ⌘⇧B |
+| Local files | Ctrl+Shift+Y | ⌘⇧E |
 | Reconnect | Ctrl+Shift+R | ⌘⇧R |
+| Command palette | Ctrl+Shift+P | ⌘⇧P |
+| Go to tab | Ctrl+Shift+J | ⌘⇧J |
+| Command sender | Ctrl+Shift+Enter | ⌘⇧Enter |
+| Paste with preview | Ctrl+Alt+V | ⌘⇧V |
+| Previous / next command | Ctrl+Shift+Up / Ctrl+Shift+Down | ⌘⇧Up / ⌘⇧Down |
+| Fold/unfold output | Ctrl+Shift+H | ⌘⇧U |
+| Local mode (vim keys) | Ctrl+Shift+Space | ⌘⇧Space |
+| Focus mode / full screen | Ctrl+Shift+Z / F11 | ⌘⇧Z / ⌃⌘F |
+| Lock screen | Ctrl+Shift+L | ⌘⇧L |
 
 Also available: Shift+PgUp/PgDown/Home/End scroll the history, Shift+Insert / Ctrl+Insert paste
 and copy (Linux/Windows), middle click pastes the primary selection (X11).
 
-These commands have no default shortcut (assign one in *Settings ▸ Keyboard*): *New Telnet
-Session*, *New Serial Session* (File menu), *Send Break*, *Port Forwarding*, *Log Session to File*,
-*Broadcast Input to All Panes of the Tab* and *Broadcast Input to All Tabs* (Session menu).
+The other commands in the menus have no default shortcut; assign one in *Settings ▸ Keyboard*, or
+use the command palette, which finds every command, saved session, quick command and theme by a few
+letters of its name.
+
+Tabs have a context menu: rename, colour, duplicate, close the others or those to the right.
+
+## Commands: outline, folding, quick commands
+
+The terminal remembers where each command was typed (exactly with OSC 133 shell integration,
+otherwise from your typing).
+
+* *View ▸ Command Outline* lists the commands of the active terminal with their time; a click goes
+  to the command, failed ones are red (needs shell integration).
+* *Fold/Unfold Output* hides the output of a command and shows a badge with its number of lines;
+  a click on the badge opens it. *Fold All Output* leaves only the newest open. Searching opens what
+  it finds. The context menu also selects or copies the output of one command.
+* The **quick bar** (*View ▸ Quick Bar*) has a button for each quick command
+  (*Session ▸ Quick Commands*). *Record Macro* turns what you type into a quick command.
+* The **command sender** sends one or many lines to the active pane, its tab or all tabs, with a
+  pause between lines and repetitions if you like.
+
+## Working in the terminal
+
+* **Local mode** moves a cursor over the text with vim keys (`hjkl`, `w`, `b`, `0`, `$`, `gg`, `G`,
+  …); `v`, `V` and Ctrl+V select, `y` copies, `/` finds, `q` leaves. Nothing reaches the program.
+* **Free type mode** (Edit menu): click into the command line to move the cursor there; typing or
+  Backspace replaces what is selected.
+* *Settings ▸ Window* also has: timestamps next to the lines, matching brackets, colours for errors,
+  warnings and addresses in plain output, what a right click does, and the preview before pasting
+  several lines.
+* The **lock screen** hides the terminals until its password (or the vault's master password) is
+  entered; it can lock by itself after some idle time. Sessions keep running. It protects against
+  a glance or a quick visitor, not against somebody who controls the computer.
+
+## tmux
+
+Start or attach tmux with `tmux -CC` (e.g. `tmux -CC attach`), also over SSH: the windows of tmux
+appear as tabs and its panes as splits, with the scrollback, mouse and search of the application.
+Splitting, closing and resizing panes is done by tmux; the context menu opens a new tmux window or
+detaches. Escape in the terminal where tmux was started detaches, too. Closing the application only
+detaches: the programs go on, and attaching again brings them back. Not available on Windows' own
+shells (there is no tmux), but it works in SSH sessions from there.
 
 ## Selection, links and the clipboard
 
@@ -97,6 +146,18 @@ opens them directly, and `--profile <id>` from the command line.
 In the Flatpak build local sessions run on the host (`flatpak-spawn --host`), so your own shell and
 tools are used; set `WT_FLATPAK_SANDBOX_SHELL=1` to keep them inside the sandbox.
 
+**Importing:** *File ▸ Import Sessions* reads the OpenSSH configuration, PuTTY sessions (an exported
+`.reg` file, or PuTTY's folder), MobaXterm (`.mxtsessions`), Xshell (`.xsh`) and SecureCRT (`.ini`).
+Passwords are not imported.
+
+**After connecting:** every session can run commands after the login, and can open when the
+application starts.
+
+**Mosh, RDP and VNC:** saved like other sessions. Mosh runs in the terminal; RDP and VNC open in the
+program installed for them (Windows App on macOS, `mstsc` on Windows, FreeRDP and TigerVNC on Linux).
+
+**Raw TCP sessions:** a plain connection to a port, without the Telnet protocol.
+
 **Telnet sessions:** host, port (23), terminal type (default `xterm-256color`), local echo
 (*Automatic* follows the server's ECHO option), whether Enter is sent as CR LF or CR NUL,
 environment variables sent with NEW-ENVIRON (e.g. `USER`), connect timeout and a SOCKS5 / HTTP
@@ -126,10 +187,33 @@ opened exclusively and reopened automatically when a USB adapter is unplugged an
 * Host keys: unknown keys are confirmed once and saved to `known_hosts`; changed keys produce a
   warning (details in [SECURITY.md](SECURITY.md)).
 * *Proxy & Reconnect* tab: connect directly, through a SOCKS5 or HTTP CONNECT proxy (optional user
-  name; the proxy password can be a vault entry), or through a **jump host** — another saved SSH
+  name; the proxy password can be a vault entry), through a **proxy command** (like OpenSSH's
+  ProxyCommand; not on Windows), or through a **jump host** — another saved SSH
   session (chains of jump hosts work; cycles are rejected). Automatic reconnect retries a dropped
   connection with exponential backoff (1 s, 2 s, 4 s … up to 30 s, 5 attempts by default); the
   terminal shows each attempt. *Session ▸ Reconnect* reconnects manually after a session ended.
+
+* *Open further tabs on the same SSH connection*: splitting or duplicating needs no second login.
+
+## File transfers in the terminal (ZMODEM, YMODEM, XMODEM)
+
+Type `sz file` in any session to receive files, or `rz` to send some: a bar above the terminal asks
+where to save them or which files to send, and shows the progress. Files dropped on a remote terminal can
+be sent with ZMODEM or inserted as paths (drop them on the file browser to upload them by SFTP). *Session ▸ Send File / Receive File* also
+speak YMODEM and XMODEM (for boot loaders and devices on serial lines). *Settings ▸ Window* can
+accept files without asking. The connection must pass all bytes; inside tmux it does not work.
+
+## Files on this computer
+
+*Session ▸ Local Files* shows a folder of this computer next to the terminal: open, rename, move to
+the trash, insert paths, open a terminal there or upload to the server of the active session.
+
+## Server monitor and network tools
+
+*Session ▸ Server Monitor* shows processor, memory, disks, network and the busiest processes of the
+server of the active SSH session (Linux and macOS), or of this computer. It uses the existing
+connection and needs nothing installed; it stops when the panel is closed.
+*Session ▸ Network Tools* has ping, traceroute, name lookup, a TCP port check and Wake-on-LAN.
 
 ## SFTP file browser
 
@@ -137,7 +221,10 @@ opened exclusively and reopened automatically when a USB adapter is unplugged an
 with the credentials that already worked for the terminal. You can browse (double-click folders,
 type a path), upload (button, or drop files and folders from your file manager), download files
 and whole folders, create folders, rename and delete (folders recursively). Transfers show
-progress and can be cancelled.
+progress and can be cancelled. *Edit* opens a text file in the built-in editor or in a program of your
+choice (*Settings ▸ Window ▸ Edit remote files with*) and saves it back to the server, with a
+warning if it changed there meanwhile. *Follow* keeps the panel in the terminal's directory (needs a
+shell that reports it with OSC 7).
 
 ## Port forwarding, agent and X11 forwarding
 
@@ -262,5 +349,11 @@ language) after a restart. `WT_LANGUAGE=zh_CN` (or `en`) overrides it for one ru
 | `completion.enabled` / `minimumPrefix` | true / 2 | command suggestions from the history |
 | `security.credentialStore` | `vault` | `vault` or `system` |
 | `security.vaultLockMinutes` | 30 | lock the vault after this many idle minutes (0 = never) |
+| `window.theme` / `opacity` | `system` / 100 | `system`, `light` or `dark`; percent |
+| `window.quickBar` / `quickCommands` | false / [] | buttons with `name`, `text` and `enter` |
+| `window.rightClick` / `confirmMultilinePaste` | `menu` / true | mouse and paste behaviour |
+| `window.timestamps`, `matchBrackets`, `highlightSyntax`, `freeType` | false, true, false, false | see *Working in the terminal* |
+| `window.lockMinutes` / `searchUrl` | 0 / Google | idle time before locking (0 = never); `%s` is the selected text |
+| `transfer.downloadDirectory` / `autoReceive` / `editor` | Downloads / false / "" | ZMODEM and the editor for remote files |
 | `restoreWorkspace` | true | reopen the last windows, tabs and sessions |
 | `language` | "" (system) | `en` or `zh_CN` |

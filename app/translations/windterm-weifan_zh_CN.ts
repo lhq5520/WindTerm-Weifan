@@ -127,6 +127,126 @@
         <source>Broadcast Input to All Tabs</source>
         <translation>广播输入到所有标签页</translation>
     </message>
+    <message>
+        <source>Command Palette...</source>
+        <translation>命令面板…</translation>
+    </message>
+    <message>
+        <source>Go to Tab...</source>
+        <translation>转到标签页…</translation>
+    </message>
+    <message>
+        <source>Command Sender</source>
+        <translation>命令发送器</translation>
+    </message>
+    <message>
+        <source>Quick Bar</source>
+        <translation>快捷命令栏</translation>
+    </message>
+    <message>
+        <source>Paste with Preview...</source>
+        <translation>预览后粘贴…</translation>
+    </message>
+    <message>
+        <source>Search Selection Online</source>
+        <translation>在线搜索所选内容</translation>
+    </message>
+    <message>
+        <source>Record Macro</source>
+        <translation>录制宏</translation>
+    </message>
+    <message>
+        <source>Duplicate Tab</source>
+        <translation>复制标签页</translation>
+    </message>
+    <message>
+        <source>Rename Tab...</source>
+        <translation>重命名标签页…</translation>
+    </message>
+    <message>
+        <source>Close Other Tabs</source>
+        <translation>关闭其他标签页</translation>
+    </message>
+    <message>
+        <source>Close Tabs to the Right</source>
+        <translation>关闭右侧标签页</translation>
+    </message>
+    <message>
+        <source>Focus Mode</source>
+        <translation>专注模式</translation>
+    </message>
+    <message>
+        <source>Full Screen</source>
+        <translation>全屏</translation>
+    </message>
+    <message>
+        <source>Lock Screen</source>
+        <translation>锁定屏幕</translation>
+    </message>
+    <message>
+        <source>Show Timestamps</source>
+        <translation>显示时间戳</translation>
+    </message>
+    <message>
+        <source>Local Mode (vim keys)</source>
+        <translation>本地模式（vim 按键）</translation>
+    </message>
+    <message>
+        <source>Free Type Mode</source>
+        <translation>自由输入模式</translation>
+    </message>
+    <message>
+        <source>New Raw TCP Session...</source>
+        <translation>新建原始 TCP 会话…</translation>
+    </message>
+    <message>
+        <source>Import Sessions...</source>
+        <translation>导入会话…</translation>
+    </message>
+    <message>
+        <source>Send File (X/Y/ZModem)...</source>
+        <translation>发送文件（X/Y/ZModem）…</translation>
+    </message>
+    <message>
+        <source>Receive File (X/Y/ZModem)...</source>
+        <translation>接收文件（X/Y/ZModem）…</translation>
+    </message>
+    <message>
+        <source>Local Files</source>
+        <translation>本地文件</translation>
+    </message>
+    <message>
+        <source>Server Monitor</source>
+        <translation>服务器监控</translation>
+    </message>
+    <message>
+        <source>Command Outline</source>
+        <translation>命令大纲</translation>
+    </message>
+    <message>
+        <source>Previous Command</source>
+        <translation>上一条命令</translation>
+    </message>
+    <message>
+        <source>Next Command</source>
+        <translation>下一条命令</translation>
+    </message>
+    <message>
+        <source>Fold/Unfold Output</source>
+        <translation>折叠/展开输出</translation>
+    </message>
+    <message>
+        <source>Fold All Output</source>
+        <translation>折叠全部输出</translation>
+    </message>
+    <message>
+        <source>Unfold All Output</source>
+        <translation>展开全部输出</translation>
+    </message>
+    <message>
+        <source>Network Tools...</source>
+        <translation>网络工具…</translation>
+    </message>
 </context>
 <context>
     <name>AppContext</name>
@@ -141,6 +261,84 @@
     <message>
         <source>encrypted credential vault</source>
         <translation>加密凭据保险库</translation>
+    </message>
+</context>
+<context>
+    <name>CommandSender</name>
+    <message>
+        <source>Send</source>
+        <translation>发送</translation>
+    </message>
+    <message>
+        <source>Commands, one per line. Ctrl+Enter sends the selected lines or everything.</source>
+        <translation>每行一条命令。Ctrl+Enter 发送所选行或全部内容。</translation>
+    </message>
+    <message>
+        <source>Active pane</source>
+        <translation>当前窗格</translation>
+    </message>
+    <message>
+        <source>All panes of the tab</source>
+        <translation>标签页的所有窗格</translation>
+    </message>
+    <message>
+        <source>All tabs</source>
+        <translation>所有标签页</translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation> 毫秒</translation>
+    </message>
+    <message>
+        <source>no delay</source>
+        <translation>无延迟</translation>
+    </message>
+    <message>
+        <source> times</source>
+        <translation> 次</translation>
+    </message>
+    <message>
+        <source>To:</source>
+        <translation>发送到：</translation>
+    </message>
+    <message>
+        <source>Between lines:</source>
+        <translation>行间隔：</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+</context>
+<context>
+    <name>ExternalLauncher</name>
+    <message>
+        <source>The program &quot;mosh&quot; is not installed</source>
+        <translation>未安装程序“mosh”</translation>
+    </message>
+    <message>
+        <source>No remote desktop client was found (install FreeRDP)</source>
+        <translation>未找到远程桌面客户端（请安装 FreeRDP）</translation>
+    </message>
+    <message>
+        <source>No VNC viewer was found (install TigerVNC)</source>
+        <translation>未找到 VNC 查看器（请安装 TigerVNC）</translation>
+    </message>
+    <message>
+        <source>No application opens rdp:// addresses (install Windows App from the App Store)</source>
+        <translation>没有应用能打开 rdp:// 地址（请从 App Store 安装 Windows App）</translation>
+    </message>
+    <message>
+        <source>The VNC viewer did not start</source>
+        <translation>VNC 查看器未能启动</translation>
+    </message>
+    <message>
+        <source>%1 did not start</source>
+        <translation>%1 未能启动</translation>
     </message>
 </context>
 <context>
@@ -282,6 +480,165 @@
     </message>
 </context>
 <context>
+    <name>ImportDialog</name>
+    <message>
+        <source>Import Sessions</source>
+        <translation>导入会话</translation>
+    </message>
+    <message>
+        <source>Reads OpenSSH configurations, PuTTY sessions (exported .reg files), MobaXterm (.mxtsessions), Xshell (.xsh) and SecureCRT (.ini). Passwords are not imported.</source>
+        <translation>可读取 OpenSSH 配置、PuTTY 会话（导出的 .reg 文件）、MobaXterm（.mxtsessions）、Xshell（.xsh）和 SecureCRT（.ini）。不会导入密码。</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Target</source>
+        <translation>目标</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>分组</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Add Files...</source>
+        <translation>添加文件…</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>导入</translation>
+    </message>
+    <message>
+        <source>%1 (already in the list)</source>
+        <translation>%1（已在列表中）</translation>
+    </message>
+    <message>
+        <source>%1 contains no sessions</source>
+        <translation>%1 中没有会话</translation>
+    </message>
+    <message>
+        <source>Could not save sessions: %1</source>
+        <translation>无法保存会话：%1</translation>
+    </message>
+</context>
+<context>
+    <name>LocalFilesPanel</name>
+    <message>
+        <source>Parent directory</source>
+        <translation>上级目录</translation>
+    </message>
+    <message>
+        <source>Home directory</source>
+        <translation>主目录</translation>
+    </message>
+    <message>
+        <source>%1 is not a folder</source>
+        <translation>%1 不是文件夹</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>Insert into the Terminal</source>
+        <translation>插入到终端</translation>
+    </message>
+    <message>
+        <source>Upload to the Server</source>
+        <translation>上传到服务器</translation>
+    </message>
+    <message>
+        <source>Rename...</source>
+        <translation>重命名…</translation>
+    </message>
+    <message>
+        <source>Move to Trash</source>
+        <translation>移到废纸篓</translation>
+    </message>
+    <message>
+        <source>New Folder...</source>
+        <translation>新建文件夹…</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>新建文件夹</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>名称：</translation>
+    </message>
+    <message>
+        <source>%1 could not be created</source>
+        <translation>无法创建 %1</translation>
+    </message>
+    <message>
+        <source>Open a Terminal Here</source>
+        <translation>在此处打开终端</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>New name:</source>
+        <translation>新名称：</translation>
+    </message>
+    <message>
+        <source>%1 could not be renamed</source>
+        <translation>无法重命名 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n item(s) to the trash?</source>
+        <translation>
+            <numerusform>将 %n 个项目移到废纸篓？</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 could not be moved to the trash</source>
+        <translation>无法将 %1 移到废纸篓</translation>
+    </message>
+</context>
+<context>
+    <name>LockScreen</name>
+    <message>
+        <source>%1 is locked</source>
+        <translation>%1 已锁定</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>密码</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>解锁</translation>
+    </message>
+    <message>
+        <source>Lock Screen Password</source>
+        <translation>锁屏密码</translation>
+    </message>
+    <message>
+        <source>Choose a password that unlocks the window.</source>
+        <translation>设置用于解锁窗口的密码。</translation>
+    </message>
+    <message>
+        <source>Password:</source>
+        <translation>密码：</translation>
+    </message>
+    <message>
+        <source>Repeat:</source>
+        <translation>重复：</translation>
+    </message>
+    <message>
+        <source>Wrong password</source>
+        <translation>密码错误</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <source>The credential vault was locked</source>
@@ -320,6 +677,10 @@
         <translation>会话“%1”不完整：%2</translation>
     </message>
     <message>
+        <source>[Opened %1]</source>
+        <translation>[已打开 %1]</translation>
+    </message>
+    <message>
         <source>This build has no SSH support (libssh2 was not found)</source>
         <translation>此版本不支持 SSH（未找到 libssh2）</translation>
     </message>
@@ -340,6 +701,10 @@
         <translation>
             <numerusform>仍有 %n 个会话正在运行。仍要关闭窗口吗？</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>There is no command output to fold here</source>
+        <translation>此处没有可折叠的命令输出</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -368,6 +733,10 @@
     <message>
         <source>Open Logs Folder</source>
         <translation>打开日志文件夹</translation>
+    </message>
+    <message>
+        <source>Quick Commands...</source>
+        <translation>快捷命令…</translation>
     </message>
     <message>
         <source>&amp;Open Saved Session</source>
@@ -420,6 +789,420 @@
     <message>
         <source>The file browser shows the active SSH session</source>
         <translation>文件浏览器显示当前活动的 SSH 会话</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>红色</translation>
+    </message>
+    <message>
+        <source>Orange</source>
+        <translation>橙色</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>黄色</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>绿色</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>蓝色</translation>
+    </message>
+    <message>
+        <source>Purple</source>
+        <translation>紫色</translation>
+    </message>
+    <message>
+        <source>Open: %1</source>
+        <translation>打开：%1</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>会话</translation>
+    </message>
+    <message>
+        <source>Send: %1</source>
+        <translation>发送：%1</translation>
+    </message>
+    <message>
+        <source>Quick command</source>
+        <translation>快捷命令</translation>
+    </message>
+    <message>
+        <source>Theme: %1</source>
+        <translation>主题：%1</translation>
+    </message>
+    <message>
+        <source>Type a command, session or theme</source>
+        <translation>输入命令、会话或主题</translation>
+    </message>
+    <message>
+        <source>Tab %1</source>
+        <translation>标签页 %1</translation>
+    </message>
+    <message>
+        <source>Go to tab</source>
+        <translation>转到标签页</translation>
+    </message>
+    <message>
+        <source>Command Sender</source>
+        <translation>命令发送器</translation>
+    </message>
+    <message>
+        <source>Recording what you type. Choose Record Macro again to stop.</source>
+        <translation>正在录制输入内容。再次选择“录制宏”即可停止。</translation>
+    </message>
+    <message>
+        <source>Nothing was recorded</source>
+        <translation>没有录制到任何内容</translation>
+    </message>
+    <message>
+        <source>Save Macro</source>
+        <translation>保存宏</translation>
+    </message>
+    <message>
+        <source>Name of the macro (it is added to the quick commands):</source>
+        <translation>宏的名称（会加入快捷命令）：</translation>
+    </message>
+    <message>
+        <source>Macro %1</source>
+        <translation>宏 %1</translation>
+    </message>
+    <message>
+        <source>Select some text to search for first</source>
+        <translation>请先选择要搜索的文本</translation>
+    </message>
+    <message>
+        <source>Rename Tab</source>
+        <translation>重命名标签页</translation>
+    </message>
+    <message>
+        <source>Title (empty: follow the program):</source>
+        <translation>标题（留空则跟随程序）：</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n session(s) are still running. Close the tabs anyway?</source>
+        <translation>
+            <numerusform>仍有 %n 个会话在运行。仍要关闭这些标签页吗？</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>颜色</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Other...</source>
+        <translation>其他…</translation>
+    </message>
+    <message>
+        <source>New tmux Window</source>
+        <translation>新建 tmux 窗口</translation>
+    </message>
+    <message>
+        <source>Detach from tmux</source>
+        <translation>从 tmux 分离</translation>
+    </message>
+    <message>
+        <source>Select Output</source>
+        <translation>选择输出</translation>
+    </message>
+    <message>
+        <source>Copy Output</source>
+        <translation>复制输出</translation>
+    </message>
+    <message>
+        <source>Local mode: hjkl move, v select, y copy, / find, q leave</source>
+        <translation>本地模式：hjkl 移动，v 选择，y 复制，/ 查找，q 退出</translation>
+    </message>
+    <message>
+        <source>Local Files</source>
+        <translation>本地文件</translation>
+    </message>
+    <message>
+        <source>Send with ZMODEM (rz)...</source>
+        <translation>用 ZMODEM 发送（rz）…</translation>
+    </message>
+    <message>
+        <source>Insert the Paths</source>
+        <translation>插入路径</translation>
+    </message>
+    <message>
+        <source>Server Monitor</source>
+        <translation>服务器监控</translation>
+    </message>
+    <message>
+        <source>The monitor shows SSH sessions and this computer.</source>
+        <translation>监控仅支持 SSH 会话和本机。</translation>
+    </message>
+    <message>
+        <source>Command Outline</source>
+        <translation>命令大纲</translation>
+    </message>
+</context>
+<context>
+    <name>MonitorPanel</name>
+    <message>
+        <source>Disk</source>
+        <translation>磁盘</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <translation>已用</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Process</source>
+        <translation>进程</translation>
+    </message>
+    <message>
+        <source>CPU %</source>
+        <translation>CPU %</translation>
+    </message>
+    <message>
+        <source>Memory %</source>
+        <translation>内存 %</translation>
+    </message>
+    <message>
+        <source>PID</source>
+        <translation>PID</translation>
+    </message>
+    <message>
+        <source>CPU:</source>
+        <translation>CPU：</translation>
+    </message>
+    <message>
+        <source>Memory:</source>
+        <translation>内存：</translation>
+    </message>
+    <message>
+        <source>Swap:</source>
+        <translation>交换：</translation>
+    </message>
+    <message>
+        <source>Network:</source>
+        <translation>网络：</translation>
+    </message>
+    <message>
+        <source>Load:</source>
+        <translation>负载：</translation>
+    </message>
+    <message>
+        <source>The monitor shows SSH sessions.</source>
+        <translation>监控显示 SSH 会话。</translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation>本机</translation>
+    </message>
+    <message>
+        <source>The monitor stopped.</source>
+        <translation>监控已停止。</translation>
+    </message>
+    <message>
+        <source>The monitor stopped: %1</source>
+        <translation>监控已停止：%1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 % of %n core(s)</source>
+        <translation>
+            <numerusform>%n 核的 %1 %</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>↓ %1/s  ↑ %2/s</source>
+        <translation>↓ %1/s  ↑ %2/s</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n day(s)</source>
+        <translation>
+            <numerusform>%n 天</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1  %2  %3, up %4</source>
+        <translation>%1  %2  %3，已运行 %4</translation>
+    </message>
+</context>
+<context>
+    <name>NetworkToolsDialog</name>
+    <message>
+        <source>Network Tools</source>
+        <translation>网络工具</translation>
+    </message>
+    <message>
+        <source>Host:</source>
+        <translation>主机：</translation>
+    </message>
+    <message>
+        <source>Ping &amp;&amp; Route</source>
+        <translation>Ping 与路由</translation>
+    </message>
+    <message>
+        <source>Ports</source>
+        <translation>端口</translation>
+    </message>
+    <message>
+        <source>Wake-on-LAN</source>
+        <translation>网络唤醒</translation>
+    </message>
+    <message>
+        <source>Ping</source>
+        <translation>Ping</translation>
+    </message>
+    <message>
+        <source>Trace the route</source>
+        <translation>跟踪路由</translation>
+    </message>
+    <message>
+        <source>Look up the name</source>
+        <translation>解析名称</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>开始</translation>
+    </message>
+    <message>
+        <source>Enter a host name or address.</source>
+        <translation>请输入主机名或地址。</translation>
+    </message>
+    <message>
+        <source>The program %1 is not installed.</source>
+        <translation>未安装程序 %1。</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>检测</translation>
+    </message>
+    <message>
+        <source>Finds out which TCP ports accept connections.</source>
+        <translation>检测哪些 TCP 端口可以连接。</translation>
+    </message>
+    <message>
+        <source>Open port</source>
+        <translation>开放端口</translation>
+    </message>
+    <message>
+        <source>Usual service</source>
+        <translation>常见服务</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>已停止</translation>
+    </message>
+    <message>
+        <source>Enter a host and ports like 22, 80, 8000-8010.</source>
+        <translation>请输入主机和端口，例如 22, 80, 8000-8010。</translation>
+    </message>
+    <message>
+        <source>Checking...</source>
+        <translation>正在检测…</translation>
+    </message>
+    <message>
+        <source>%1 of %2 checked, %3 open</source>
+        <translation>已检测 %1 / %2，开放 %3 个</translation>
+    </message>
+    <message>
+        <source>Done: %1 of %2 ports are open</source>
+        <translation>完成：%2 个端口中有 %1 个开放</translation>
+    </message>
+    <message>
+        <source>Wake Up</source>
+        <translation>唤醒</translation>
+    </message>
+    <message>
+        <source>Switches on a computer in the local network, if it is set up for it.</source>
+        <translation>唤醒局域网中已启用此功能的计算机。</translation>
+    </message>
+    <message>
+        <source>Hardware address:</source>
+        <translation>硬件地址：</translation>
+    </message>
+    <message>
+        <source>Broadcast address:</source>
+        <translation>广播地址：</translation>
+    </message>
+    <message>
+        <source>A hardware address has six pairs of hexadecimal digits.</source>
+        <translation>硬件地址由六组十六进制数字组成，每组两位。</translation>
+    </message>
+    <message>
+        <source>The packet was sent.</source>
+        <translation>数据包已发送。</translation>
+    </message>
+</context>
+<context>
+    <name>OutlinePanel</name>
+    <message>
+        <source>Filter commands</source>
+        <translation>筛选命令</translation>
+    </message>
+    <message>
+        <source>Command</source>
+        <translation>命令</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>时间</translation>
+    </message>
+    <message>
+        <source>%1
+Exit code %2</source>
+        <translation>%1
+退出码 %2</translation>
+    </message>
+    <message>
+        <source>Fold/Unfold Output</source>
+        <translation>折叠/展开输出</translation>
+    </message>
+    <message>
+        <source>Copy Output</source>
+        <translation>复制输出</translation>
+    </message>
+    <message>
+        <source>Copy Command</source>
+        <translation>复制命令</translation>
+    </message>
+    <message>
+        <source>Insert into the Terminal</source>
+        <translation>插入到终端</translation>
+    </message>
+</context>
+<context>
+    <name>PasteDialog</name>
+    <message>
+        <source>Remove blanks at the ends of lines and empty lines at the end</source>
+        <translation>删除行尾空格和末尾空行</translation>
+    </message>
+    <message>
+        <source>Join the lines into one</source>
+        <translation>合并为一行</translation>
+    </message>
+    <message>
+        <source>Do not ask again for text with several lines</source>
+        <translation>粘贴多行文本时不再询问</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>粘贴</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n line(s) will be sent to the terminal:</source>
+        <translation>
+            <numerusform>将向终端发送 %n 行：</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -556,22 +1339,76 @@ Do you want to continue connecting?</source>
         <translation>身份验证</translation>
     </message>
     <message>
-        <source>Secret Service: %1</source>
-        <translation>Secret Service：%1</translation>
-    </message>
-    <message>
-        <source>Secret Service: cannot wait for the unlock prompt</source>
-        <translation>Secret Service：无法等待解锁提示</translation>
-    </message>
-    <message>
-        <source>The keyring stays locked</source>
-        <translation>密钥环仍处于锁定状态</translation>
-    </message>
-    <message>
         <source>Failed to start the terminal session:
 %1</source>
         <translation>无法启动终端会话：
 %1</translation>
+    </message>
+</context>
+<context>
+    <name>QuickBar</name>
+    <message>
+        <source>Quick Bar</source>
+        <translation>快捷命令栏</translation>
+    </message>
+    <message>
+        <source>Add quick commands...</source>
+        <translation>添加快捷命令…</translation>
+    </message>
+    <message>
+        <source>Edit...</source>
+        <translation>编辑…</translation>
+    </message>
+</context>
+<context>
+    <name>QuickCommandsDialog</name>
+    <message>
+        <source>Press Enter afterwards</source>
+        <translation>之后按回车</translation>
+    </message>
+    <message>
+        <source>Quick Commands</source>
+        <translation>快捷命令</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>文本</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>下移</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>名称：</translation>
+    </message>
+    <message>
+        <source>Text:</source>
+        <translation>文本：</translation>
+    </message>
+    <message>
+        <source>Special keys: \r Enter, \t Tab, \e Escape, \x03 Ctrl+C, \\ backslash.</source>
+        <translation>特殊按键：\r 回车，\t Tab，\e Escape，\x03 Ctrl+C，\\ 反斜杠。</translation>
+    </message>
+    <message>
+        <source>New command</source>
+        <translation>新命令</translation>
     </message>
 </context>
 <context>
@@ -663,6 +1500,10 @@ Do you want to continue connecting?</source>
         <translation>转发</translation>
     </message>
     <message>
+        <source>After Connecting</source>
+        <translation>连接后</translation>
+    </message>
+    <message>
         <source>Save in the session list</source>
         <translation>保存到会话列表</translation>
     </message>
@@ -681,6 +1522,10 @@ Do you want to continue connecting?</source>
     <message>
         <source>Local shell</source>
         <translation>本地 Shell</translation>
+    </message>
+    <message>
+        <source>Mosh, RDP or VNC</source>
+        <translation>Mosh、RDP 或 VNC</translation>
     </message>
     <message>
         <source>(application theme)</source>
@@ -739,6 +1584,10 @@ Do you want to continue connecting?</source>
         <translation>私钥</translation>
     </message>
     <message>
+        <source>Optional: &lt;key&gt;-cert.pub is used when it exists</source>
+        <translation>可选：存在 &lt;key&gt;-cert.pub 时会自动使用</translation>
+    </message>
+    <message>
         <source>Ask when connecting</source>
         <translation>连接时询问</translation>
     </message>
@@ -781,6 +1630,10 @@ Do you want to continue connecting?</source>
     <message>
         <source>Private key:</source>
         <translation>私钥：</translation>
+    </message>
+    <message>
+        <source>Certificate:</source>
+        <translation>证书：</translation>
     </message>
     <message>
         <source>Password / passphrase:</source>
@@ -831,8 +1684,12 @@ Do you want to continue connecting?</source>
         <translation>从不</translation>
     </message>
     <message>
-        <source>Send Enter as CR LF (otherwise CR NUL)</source>
-        <translation>回车发送 CR LF（否则发送 CR NUL）</translation>
+        <source>Send Enter as CR LF (otherwise CR NUL, or LF on plain connections)</source>
+        <translation>回车发送 CR LF（否则为 CR NUL，纯 TCP 连接为 LF）</translation>
+    </message>
+    <message>
+        <source>Plain TCP connection without the Telnet protocol</source>
+        <translation>纯 TCP 连接，不使用 Telnet 协议</translation>
     </message>
     <message>
         <source>Terminal type:</source>
@@ -841,6 +1698,46 @@ Do you want to continue connecting?</source>
     <message>
         <source>Local echo:</source>
         <translation>本地回显：</translation>
+    </message>
+    <message>
+        <source>Mosh (in the terminal)</source>
+        <translation>Mosh（在终端中）</translation>
+    </message>
+    <message>
+        <source>Remote Desktop (RDP)</source>
+        <translation>远程桌面（RDP）</translation>
+    </message>
+    <message>
+        <source>VNC</source>
+        <translation>VNC</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>默认</translation>
+    </message>
+    <message>
+        <source>These sessions use programs installed on this computer; the window only starts them.</source>
+        <translation>这类会话使用本机已安装的程序，窗口只负责启动。</translation>
+    </message>
+    <message>
+        <source>Protocol:</source>
+        <translation>协议：</translation>
+    </message>
+    <message>
+        <source>One command per line. Do not put passwords here: they are saved unencrypted.</source>
+        <translation>每行一条命令。请勿在此填写密码：内容以明文保存。</translation>
+    </message>
+    <message>
+        <source>Open this session when the application starts</source>
+        <translation>应用启动时打开此会话</translation>
+    </message>
+    <message>
+        <source>Open further tabs on the same SSH connection (no second login)</source>
+        <translation>后续标签页复用同一 SSH 连接（无需再次登录）</translation>
+    </message>
+    <message>
+        <source>Commands to run:</source>
+        <translation>要执行的命令：</translation>
     </message>
     <message>
         <source>Refresh</source>
@@ -991,6 +1888,10 @@ Do you want to continue connecting?</source>
         <translation>跳板机 (SSH)</translation>
     </message>
     <message>
+        <source>Command (ProxyCommand)</source>
+        <translation>命令（ProxyCommand）</translation>
+    </message>
+    <message>
         <source>(choose a saved SSH session)</source>
         <translation>（选择一个已保存的 SSH 会话）</translation>
     </message>
@@ -1015,6 +1916,10 @@ Do you want to continue connecting?</source>
         <translation>代理用户：</translation>
     </message>
     <message>
+        <source>Proxy command:</source>
+        <translation>代理命令：</translation>
+    </message>
+    <message>
         <source>Jump host:</source>
         <translation>跳板机：</translation>
     </message>
@@ -1033,6 +1938,10 @@ Do you want to continue connecting?</source>
     <message>
         <source>New Telnet Session</source>
         <translation>新建 Telnet 会话</translation>
+    </message>
+    <message>
+        <source>New TCP Session</source>
+        <translation>新建 TCP 会话</translation>
     </message>
     <message>
         <source>New Serial Session</source>
@@ -1078,6 +1987,10 @@ Do you want to continue connecting?</source>
         <translation>新建本地...</translation>
     </message>
     <message>
+        <source>Mosh / RDP / VNC...</source>
+        <translation>Mosh / RDP / VNC…</translation>
+    </message>
+    <message>
         <source>Edit...</source>
         <translation>编辑...</translation>
     </message>
@@ -1088,6 +2001,10 @@ Do you want to continue connecting?</source>
     <message>
         <source>Delete</source>
         <translation>删除</translation>
+    </message>
+    <message>
+        <source>Import...</source>
+        <translation>导入…</translation>
     </message>
     <message>
         <source>Close</source>
@@ -1115,6 +2032,10 @@ Do you want to continue connecting?</source>
     <message>
         <source>Terminal</source>
         <translation>终端</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>窗口</translation>
     </message>
     <message>
         <source>Keyboard</source>
@@ -1219,6 +2140,110 @@ Do you want to continue connecting?</source>
     <message>
         <source>Bell:</source>
         <translation>响铃：</translation>
+    </message>
+    <message>
+        <source>Like the system</source>
+        <translation>跟随系统</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <source>Show the menu</source>
+        <translation>显示菜单</translation>
+    </message>
+    <message>
+        <source>Copy the selection, else paste</source>
+        <translation>有选择则复制，否则粘贴</translation>
+    </message>
+    <message>
+        <source>Show several lines of text before pasting them</source>
+        <translation>粘贴多行文本前先预览</translation>
+    </message>
+    <message>
+        <source>Hide the mouse pointer while typing</source>
+        <translation>输入时隐藏鼠标指针</translation>
+    </message>
+    <message>
+        <source>Show when each line arrived</source>
+        <translation>显示每行到达的时间</translation>
+    </message>
+    <message>
+        <source>Mark matching brackets</source>
+        <translation>标出匹配的括号</translation>
+    </message>
+    <message>
+        <source>Colour errors, warnings, addresses and times in plain output</source>
+        <translation>为普通输出中的错误、警告、地址和时间着色</translation>
+    </message>
+    <message>
+        <source>Edit the command line with the mouse (free type mode)</source>
+        <translation>用鼠标编辑命令行（自由输入模式）</translation>
+    </message>
+    <message>
+        <source>%s stands for the selected text</source>
+        <translation>%s 代表所选文本</translation>
+    </message>
+    <message>
+        <source>Without a password of its own the lock screen asks for the master password of the credential vault.</source>
+        <translation>未单独设置密码时，锁屏使用凭据保险库的主密码。</translation>
+    </message>
+    <message>
+        <source>The lock screen has its own password.</source>
+        <translation>锁屏已设置单独的密码。</translation>
+    </message>
+    <message>
+        <source>Set Password...</source>
+        <translation>设置密码…</translation>
+    </message>
+    <message>
+        <source>Remove Password</source>
+        <translation>移除密码</translation>
+    </message>
+    <message>
+        <source>Window theme:</source>
+        <translation>窗口主题：</translation>
+    </message>
+    <message>
+        <source>Opacity:</source>
+        <translation>不透明度：</translation>
+    </message>
+    <message>
+        <source>Right click:</source>
+        <translation>右键单击：</translation>
+    </message>
+    <message>
+        <source>Online search:</source>
+        <translation>在线搜索：</translation>
+    </message>
+    <message>
+        <source>Receive files from sz without asking</source>
+        <translation>自动接收 sz 发来的文件，不再询问</translation>
+    </message>
+    <message>
+        <source>Save received files in:</source>
+        <translation>接收的文件保存到：</translation>
+    </message>
+    <message>
+        <source>Built-in editor</source>
+        <translation>内置编辑器</translation>
+    </message>
+    <message>
+        <source>A command that opens the file given as its last argument, for example: code --wait</source>
+        <translation>以文件为最后一个参数打开的命令，例如：code --wait</translation>
+    </message>
+    <message>
+        <source>Edit remote files with:</source>
+        <translation>编辑远程文件使用：</translation>
+    </message>
+    <message>
+        <source>Lock the screen when idle for:</source>
+        <translation>空闲多久后锁屏：</translation>
     </message>
     <message>
         <source>Separate alternative shortcuts with &quot;;&quot;. Leave empty to unbind.</source>
@@ -1434,6 +2459,14 @@ Save anyway?</source>
         <translation>删除所选项</translation>
     </message>
     <message>
+        <source>Follow</source>
+        <translation>跟随</translation>
+    </message>
+    <message>
+        <source>Show the directory the terminal is in</source>
+        <translation>显示终端所在的目录</translation>
+    </message>
+    <message>
         <source>Name</source>
         <translation>名称</translation>
     </message>
@@ -1452,6 +2485,10 @@ Save anyway?</source>
     <message>
         <source>Download...</source>
         <translation>下载...</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>编辑</translation>
     </message>
     <message>
         <source>Rename...</source>
@@ -1541,6 +2578,42 @@ Save anyway?</source>
         <source>Download To</source>
         <translation>下载到</translation>
     </message>
+    <message>
+        <source>Opening %1...</source>
+        <translation>正在打开 %1…</translation>
+    </message>
+    <message>
+        <source>%1 is not a text file</source>
+        <translation>%1 不是文本文件</translation>
+    </message>
+    <message>
+        <source>%1 did not start</source>
+        <translation>%1 未能启动</translation>
+    </message>
+    <message>
+        <source>%1 was saved on the server</source>
+        <translation>%1 已保存到服务器</translation>
+    </message>
+    <message>
+        <source>%1 was not saved: %2</source>
+        <translation>%1 未保存：%2</translation>
+    </message>
+    <message>
+        <source>the connection this file came from is closed</source>
+        <translation>该文件所属的连接已关闭</translation>
+    </message>
+    <message>
+        <source>Saving %1...</source>
+        <translation>正在保存 %1…</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>%1 was changed on the server since you opened it. Overwrite it with your version?</source>
+        <translation>打开之后，%1 在服务器上已被修改。要用你的版本覆盖吗？</translation>
+    </message>
 </context>
 <context>
     <name>SshBackend</name>
@@ -1613,6 +2686,10 @@ Save anyway?</source>
         <source>Session already started</source>
         <translation>会话已启动</translation>
     </message>
+    <message>
+        <source>the other side gave up</source>
+        <translation>对方已放弃</translation>
+    </message>
 </context>
 <context>
     <name>TerminalWidget</name>
@@ -1645,6 +2722,207 @@ Ctrl+click to open</source>
     <message>
         <source>Clear Scrollback</source>
         <translation>清除回滚缓冲区</translation>
+    </message>
+    <message>
+        <source>1 line</source>
+        <translation>1 行</translation>
+    </message>
+    <message>
+        <source>%1 lines</source>
+        <translation>%1 行</translation>
+    </message>
+</context>
+<context>
+    <name>TextFileEditor</name>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>查找</translation>
+    </message>
+    <message>
+        <source>Saving...</source>
+        <translation>正在保存…</translation>
+    </message>
+    <message>
+        <source>Line %1, column %2</source>
+        <translation>第 %1 行，第 %2 列</translation>
+    </message>
+    <message>
+        <source>Not saved: %1</source>
+        <translation>未保存：%1</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>已保存</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>未找到</translation>
+    </message>
+    <message>
+        <source>Save the changes to &quot;%1&quot;?</source>
+        <translation>保存对“%1”的更改吗？</translation>
+    </message>
+</context>
+<context>
+    <name>TmuxClient</name>
+    <message>
+        <source>the session ended</source>
+        <translation>会话已结束</translation>
+    </message>
+    <message>
+        <source>[tmux: its windows are shown as tabs. Press Escape here to detach.]</source>
+        <translation>[tmux：其窗口以标签页显示。在此处按 Escape 可分离。]</translation>
+    </message>
+    <message>
+        <source>[tmux ended]</source>
+        <translation>[tmux 已结束]</translation>
+    </message>
+    <message>
+        <source>[tmux ended: %1]</source>
+        <translation>[tmux 已结束：%1]</translation>
+    </message>
+</context>
+<context>
+    <name>TransferBar</name>
+    <message>
+        <source>Files to Send</source>
+        <translation>要发送的文件</translation>
+    </message>
+    <message>
+        <source>Save Files In</source>
+        <translation>文件保存位置</translation>
+    </message>
+    <message>
+        <source>The other side wants to send files.</source>
+        <translation>对方要发送文件。</translation>
+    </message>
+    <message>
+        <source>The other side waits for files.</source>
+        <translation>对方正在等待文件。</translation>
+    </message>
+    <message>
+        <source>Save to %1</source>
+        <translation>保存到 %1</translation>
+    </message>
+    <message>
+        <source>Choose Files...</source>
+        <translation>选择文件…</translation>
+    </message>
+    <message>
+        <source>Save In...</source>
+        <translation>保存到…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Waiting for the other side...</source>
+        <translation>正在等待对方…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) transferred</source>
+        <translation>
+            <numerusform>已传输 %n 个文件</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Transfer ended: %1 (%2)</source>
+        <translation>传输结束：%1（%2）</translation>
+    </message>
+    <message>
+        <source>Show in Folder</source>
+        <translation>在文件夹中显示</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+</context>
+<context>
+    <name>TransferDialog</name>
+    <message>
+        <source>Send Files</source>
+        <translation>发送文件</translation>
+    </message>
+    <message>
+        <source>Receive Files</source>
+        <translation>接收文件</translation>
+    </message>
+    <message>
+        <source>Protocol:</source>
+        <translation>协议：</translation>
+    </message>
+    <message>
+        <source>Browse...</source>
+        <translation>浏览…</translation>
+    </message>
+    <message>
+        <source>Files:</source>
+        <translation>文件：</translation>
+    </message>
+    <message>
+        <source>Save in:</source>
+        <translation>保存到：</translation>
+    </message>
+    <message>
+        <source>Type the command rz in the session first</source>
+        <translation>先在会话中输入 rz 命令</translation>
+    </message>
+    <message>
+        <source>File name:</source>
+        <translation>文件名：</translation>
+    </message>
+    <message>
+        <source>Start the sending program on the other side first.</source>
+        <translation>请先在对方启动发送程序。</translation>
+    </message>
+    <message>
+        <source>Choose the files to send</source>
+        <translation>选择要发送的文件</translation>
+    </message>
+    <message>
+        <source>Choose a folder</source>
+        <translation>选择文件夹</translation>
+    </message>
+</context>
+<context>
+    <name>TransferError</name>
+    <message>
+        <source>cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>cancelled by the other side</source>
+        <translation>对方已取消</translation>
+    </message>
+    <message>
+        <source>no file to send</source>
+        <translation>没有要发送的文件</translation>
+    </message>
+    <message>
+        <source>the file could not be read</source>
+        <translation>无法读取文件</translation>
+    </message>
+    <message>
+        <source>the file could not be written</source>
+        <translation>无法写入文件</translation>
+    </message>
+    <message>
+        <source>the other side does not answer</source>
+        <translation>对方没有响应</translation>
+    </message>
+    <message>
+        <source>the other side ended the transfer</source>
+        <translation>对方结束了传输</translation>
+    </message>
+    <message>
+        <source>the other side gave up</source>
+        <translation>对方已放弃</translation>
     </message>
 </context>
 <context>

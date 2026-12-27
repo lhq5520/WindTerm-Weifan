@@ -26,6 +26,9 @@ legacy `src/` tree as reference material.
            │  ssh/SshBackend   remote shell (worker connect, reconnect with backoff) │
            │  ssh/SftpPanel    file browser (own connection, worker thread)          │
            │  ssh/ForwardingDialog  live port forwards of a connection               │
+           │  TmuxClient       tmux windows/panes as tabs/splits (control mode)      │
+           │  TransferBar      X/Y/ZMODEM in a session   LocalFilesPanel, MonitorPanel│
+           │  CommandPalette, CommandSender, QuickBar, LockScreen, OutlinePanel      │
            │  Triggers         compiled trigger rules, TriggerRunner per session     │
            │  credentials/     Secret Service (QtDBus), system store / vault switch  │
            │  Translations     .qm loading, translated action titles                 │
@@ -59,6 +62,9 @@ legacy `src/` tree as reference material.
            │ wt::core      Status, UTF-8, char width, base64/hex, JSON     │
            └────────────────────────────────────────────────────────────────┘
 ```
+
+`wt::transfer` (XMODEM, YMODEM, ZMODEM; not in the picture) sits next to `wt::terminal` on
+`wt::core`.
 
 Rules:
 
@@ -142,6 +148,28 @@ connect worker to the shell thread, and every SFTP panel / jump bridge owns its 
 * `SerialBackend` opens the device through `wt::platform::SerialPort` (termios / termios2 for custom
   baud rates on Linux, `IOSSIOSPEED` on macOS, `DCB` on Windows) with exclusive access, applies the
   newline and echo options, and reopens the device with a backoff when it disappears.
+
+## Protocols that take over a session
+
+`TerminalSession` gives the bytes it receives to at most one other reader before the terminal:
+
+* **File transfers:** `ZModemDetector` finds the first frame of `sz`/`rz`; after the user (or the
+  setting) agreed, a `wt::transfer::Transfer` gets everything received until it ends. What it did not
+  use goes to the terminal.
+* **tmux:** the sequence `ESC P 1000 p` starts control mode. `TmuxClient` installs a *diversion*
+  that feeds `wt::terminal::TmuxControl`, a parser for the line protocol. It creates a
+  `TerminalPane` with a `TmuxBackend` per tmux pane. tmux decides the grid sizes (`setFixedSize`); the
+  client reports how many cells the tab has room for, computed from the tab and not from the panes,
+  so that the answer does not change the question. tmux answers terminal queries itself, so the
+  panes' own replies are off.
+
+## Commands and folding
+
+`Terminal::commands()` lists where commands were typed, from OSC 133 or from `markCommand()`, which
+the view calls after it saw the echo of a line. The points are tracked through reflow like the
+selection. Folding is a matter of the view: `TerminalWidget` keeps the hidden ranges and maps rows
+with `rowAt()` / `viewportRowOf()`; without folds these are plain offsets. The model does not know
+that rows are hidden, so programs, selection and search see everything.
 
 ## Images
 

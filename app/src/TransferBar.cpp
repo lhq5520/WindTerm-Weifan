@@ -1,5 +1,6 @@
 #include "TransferBar.h"
 
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
@@ -12,6 +13,30 @@
 #include <QUrl>
 
 #include <algorithm>
+
+namespace {
+
+// What libs/transfer reports (it has no translations of its own).
+QString translatedError(const QString& error) {
+    static const char* const kErrors[] = {
+        QT_TRANSLATE_NOOP("TransferError", "cancelled"),
+        QT_TRANSLATE_NOOP("TransferError", "cancelled by the other side"),
+        QT_TRANSLATE_NOOP("TransferError", "no file to send"),
+        QT_TRANSLATE_NOOP("TransferError", "the file could not be read"),
+        QT_TRANSLATE_NOOP("TransferError", "the file could not be written"),
+        QT_TRANSLATE_NOOP("TransferError", "the other side does not answer"),
+        QT_TRANSLATE_NOOP("TransferError", "the other side ended the transfer"),
+        QT_TRANSLATE_NOOP("TransferError", "the other side gave up"),
+    };
+    for (const char* known : kErrors) {
+        if (error == QLatin1String(known)) {
+            return QCoreApplication::translate("TransferError", known);
+        }
+    }
+    return error;
+}
+
+} // namespace
 
 TransferBar::TransferBar(TerminalSession* session, QWidget* parent)
     : QWidget(parent),
@@ -158,7 +183,7 @@ void TransferBar::onFinished(const QString& error, const QStringList& files) {
     m_clock.invalidate();
     m_progress->hide();
     const QString what = tr("%n file(s) transferred", nullptr, static_cast<int>(files.size()));
-    m_label->setText(error.isEmpty() ? what : tr("Transfer ended: %1 (%2)").arg(error, what));
+    m_label->setText(error.isEmpty() ? what : tr("Transfer ended: %1 (%2)").arg(translatedError(error), what));
     m_first->setText(tr("Show in Folder"));
     showButtons(!files.isEmpty(), false, tr("Close"));
     show();

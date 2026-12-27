@@ -133,7 +133,6 @@ core::Json Settings::toJson() const {
     w["matchBrackets"] = window.matchBrackets;
     w["highlightSyntax"] = window.highlightSyntax;
     w["freeType"] = window.freeType;
-    w["monitor"] = window.monitor;
     json["language"] = language;
     return json;
 }
@@ -301,7 +300,6 @@ Settings Settings::fromJson(const core::Json& json, std::vector<std::string>* wa
     s.window.matchBrackets = w["matchBrackets"].toBool(defaults.matchBrackets);
     s.window.highlightSyntax = w["highlightSyntax"].toBool(defaults.highlightSyntax);
     s.window.freeType = w["freeType"].toBool(defaults.freeType);
-    s.window.monitor = w["monitor"].toBool(defaults.monitor);
     s.language = json["language"].toString();
     if (s.language.size() > 16 || s.language.find_first_not_of(
                                       "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-") != std::string::npos) {
