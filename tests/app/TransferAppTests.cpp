@@ -16,7 +16,14 @@
 #include <QTest>
 #include <QUrl>
 
+#include <type_traits>
+
 namespace {
+
+// Newer versions of Qt take a QPointF and deprecate the QPoint.
+using DragPoint = std::conditional_t<std::is_constructible_v<QDragEnterEvent, QPointF, Qt::DropActions, const QMimeData*,
+                                                             Qt::MouseButtons, Qt::KeyboardModifiers>,
+                                     QPointF, QPoint>;
 
 QByteArray readAll(const QString& path) {
     QFile file(path);
@@ -117,7 +124,7 @@ private Q_SLOTS:
         QSignalSpy dropped(pane.terminal(), &TerminalWidget::filesDropped);
         QMimeData mime;
         mime.setUrls({QUrl::fromLocalFile(QStringLiteral("/tmp/a b"))});
-        QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QDragEnterEvent enter(DragPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(pane.terminal()->viewport(), &enter);
         QVERIFY(enter.isAccepted());
         QDropEvent event(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
