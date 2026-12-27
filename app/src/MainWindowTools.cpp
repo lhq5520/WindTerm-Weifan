@@ -923,8 +923,8 @@ void MainWindow::syncMonitor() {
         options.pty = false;
         options.command = wt::session::hostStatsScript(MonitorPanel::kIntervalSeconds);
         wt::ssh::SshShell::Callbacks callbacks;
-        callbacks.onData = [deliver, generation](std::string_view data) {
-            const QByteArray bytes(data.data(), static_cast<qsizetype>(data.size()));
+        callbacks.onData = [deliver, generation](std::string_view chunk) {
+            const QByteArray bytes(chunk.data(), static_cast<qsizetype>(chunk.size()));
             deliver([generation, bytes](MonitorPanel* target) { target->feed(generation, bytes); });
         };
         callbacks.onClosed = [deliver, generation](int, const std::string& error) {

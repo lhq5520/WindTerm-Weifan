@@ -93,11 +93,11 @@ void LocalFilesPanel::openFile(const QString& path) {
         const QByteArray contents = file.readAll();
         if (TextFileEditor::canEdit(contents)) {
             auto* editor = new TextFileEditor(QFileInfo(path).fileName(), contents, this);
-            connect(editor, &TextFileEditor::saveRequested, editor, [editor, path](const QByteArray& data) {
+            connect(editor, &TextFileEditor::saveRequested, editor, [editor, path](const QByteArray& bytes) {
                 // Replaces the file in one step and keeps its permissions.
                 QSaveFile out(QFileInfo(path).canonicalFilePath());
                 out.setDirectWriteFallback(true);
-                const bool ok = out.open(QIODevice::WriteOnly) && out.write(data) == data.size() && out.commit();
+                const bool ok = out.open(QIODevice::WriteOnly) && out.write(bytes) == bytes.size() && out.commit();
                 editor->saveFinished(ok ? QString() : out.errorString());
             });
             editor->show();

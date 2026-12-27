@@ -632,8 +632,8 @@ void SftpPanel::openEdited(const std::shared_ptr<EditedFile>& file) {
     const QString name = QFileInfo(local).fileName();
     QFile::setPermissions(local, QFile::ReadOwner | QFile::WriteOwner);
     if (m_externalEditor.isEmpty()) {
-        QFile data(local);
-        const QByteArray contents = data.open(QIODevice::ReadOnly) ? data.readAll() : QByteArray();
+        QFile source(local);
+        const QByteArray contents = source.open(QIODevice::ReadOnly) ? source.readAll() : QByteArray();
         if (!TextFileEditor::canEdit(contents)) {
             const QString message = tr("%1 is not a text file").arg(name);
             m_status->setText(message);

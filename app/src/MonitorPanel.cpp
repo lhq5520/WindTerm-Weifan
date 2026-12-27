@@ -169,11 +169,11 @@ void MonitorPanel::watchLocal() {
 #endif
 }
 
-void MonitorPanel::feed(quint64 generation, const QByteArray& data) {
+void MonitorPanel::feed(quint64 generation, const QByteArray& bytes) {
     if (generation != m_generation) {
         return;
     }
-    if (auto stats = m_reader.feed({data.constData(), static_cast<std::size_t>(data.size())},
+    if (auto stats = m_reader.feed({bytes.constData(), static_cast<std::size_t>(bytes.size())},
                                    static_cast<double>(m_clock.elapsed()) / 1000.0)) {
         m_stats = std::move(stats);
         show(*m_stats);
