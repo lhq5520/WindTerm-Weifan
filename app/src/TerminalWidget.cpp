@@ -241,13 +241,17 @@ void TerminalWidget::setSession(TerminalSession* session) {
     if (m_session) {
         disconnect(m_session, nullptr, this, nullptr);
     }
+    setLocalMode(false);
     m_session = session;
+    m_brackets.reset();
     clearRowCache();
     m_hoverLink.reset();
     m_searchMatches.clear();
     m_currentMatch = -1;
     if (m_session) {
         connect(m_session, &QObject::destroyed, this, [this] {
+            m_localMode.reset();
+            m_brackets.reset();
             m_session = nullptr;
             viewport()->update();
         });
@@ -332,6 +336,7 @@ void TerminalWidget::setTerminalFont(const QFont& font) {
         f.setLetterSpacing(QFont::AbsoluteSpacing, m_cellWidth - advance);
     }
     clearRowCache();
+    updateGutter();
     const bool atBottom = isScrolledToBottom();
     updateGridSize();
     updateScrollBar(atBottom);
@@ -340,7 +345,7 @@ void TerminalWidget::setTerminalFont(const QFont& font) {
 
 QSize TerminalWidget::sizeForGrid(int rows, int columns) const {
     const int scrollBarWidth = verticalScrollBar()->sizeHint().width();
-    return {columns * m_cellWidth + scrollBarWidth + 2 * frameWidth(), rows * m_cellHeight + 2 * frameWidth()};
+    return {columns * m_cellWidth + scrollBarWidth + viewportMargins().left() + 2 * frameWidth(), rows * m_cellHeight + 2 * frameWidth()};
 }
 
 QSize TerminalWidget::sizeHint() const {
@@ -373,8 +378,11 @@ void TerminalWidget::showOutput() {
         return;
     }
     m_lastShown.start();
-    const bool atBottom = isScrolledToBottom();
+    const bool atBottom = isScrolledToBottom() && !m_localMode; // local mode keeps its place
     updateScrollBar(atBottom);
+    if (m_localMode) {
+        m_localMode->clampCursor();
+    }
     Terminal& term = m_session->terminal();
     if (term.modes().synchronizedOutput) {
         // The application is mid-frame; paint once it ends the update (or the fallback fires).
@@ -403,8 +411,13 @@ void TerminalWidget::showOutput() {
     m_lastCursorRow = term.cursor().row;
     if (m_hoverLink) {
         m_hoverLink.reset(); // the text under the pointer may have changed
-        viewport()->unsetCursor();
-        viewport()->setCursor(Qt::IBeamCursor);
+        if (!m_pointerHidden) {
+            viewport()->setCursor(Qt::IBeamCursor);
+        }
+    }
+    updateBrackets();
+    if (m_gutter) {
+        m_gutter->update();
     }
 }
 
@@ -504,6 +517,9 @@ void TerminalWidget::scrollToRow(std::int64_t absoluteRow) {
 void TerminalWidget::scrollContentsBy(int, int) {
     m_hoverLink.reset();
     viewport()->update();
+    if (m_gutter) {
+        m_gutter->update();
+    }
 }
 
 std::int64_t TerminalWidget::viewportTopRow() const {
@@ -601,6 +617,9 @@ std::vector<TerminalWidget::RuleMatch> TerminalWidget::highlightMatches(std::int
 
 std::vector<TerminalWidget::RowHighlight> TerminalWidget::searchHighlightsForRow(std::int64_t absoluteRow) const {
     std::vector<RowHighlight> result;
+    if (m_behaviour.highlightSyntax) {
+        syntaxHighlights(absoluteRow, result);
+    }
     for (const RuleMatch& match : highlightMatches(absoluteRow)) {
         result.push_back({match.startColumn, match.endColumn, Highlight::Rule, match.rule});
     }
@@ -675,7 +694,9 @@ void TerminalWidget::paintEvent(QPaintEvent* event) {
         painter.restore();
     }
     drawImages(painter, images, top, firstRow, lastRow, false);
+    drawBrackets(painter);
     drawCursor(painter);
+    drawLocalCursor(painter);
     if (m_flashTimer.isActive()) {
         QColor flash = fromRgb(palette.foreground);
         flash.setAlpha(60);
@@ -904,6 +925,11 @@ void TerminalWidget::drawLine(QPainter& painter, const Line& line, int y, std::i
             }
             break;
         }
+        case Highlight::Syntax:
+            if (attr.foreground.isDefault() && !attr.has(Inverse)) {
+                fg = resolveColor(Color::indexed(static_cast<std::uint8_t>(highlighted.second)), true, false);
+            }
+            [[fallthrough]];
         case Highlight::None:
             if (!defaultBackground) {
                 painter.fillRect(rect, bg);
@@ -1146,6 +1172,8 @@ void TerminalWidget::leaveEvent(QEvent* event) {
         m_hoverLink.reset();
         viewport()->update();
     }
+    m_pointerCell.reset();
+    updateBrackets();
     QAbstractScrollArea::leaveEvent(event);
 }
 
@@ -1221,7 +1249,7 @@ bool TerminalWidget::handleShortcut(QKeyEvent* event) {
     if (m_builtinShortcuts) {
 #ifdef Q_OS_MACOS
         if (mods == kAppCommand && key == Qt::Key_V) {
-            paste(QApplication::clipboard()->text());
+            pasteFromClipboard();
             return true;
         }
         if (mods == kAppCommand && key == Qt::Key_C) {
@@ -1235,7 +1263,7 @@ bool TerminalWidget::handleShortcut(QKeyEvent* event) {
 #else
         if ((mods == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_V) ||
             (mods == Qt::ShiftModifier && key == Qt::Key_Insert)) {
-            paste(QApplication::clipboard()->text());
+            pasteFromClipboard();
             return true;
         }
         if ((mods == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_C) ||
@@ -1263,6 +1291,10 @@ bool TerminalWidget::handleShortcut(QKeyEvent* event) {
 }
 
 void TerminalWidget::keyPressEvent(QKeyEvent* event) {
+    if (m_localMode) {
+        handleLocalModeKey(event);
+        return;
+    }
     if (!m_session || !m_session->isRunning()) {
         event->ignore();
         return;
@@ -1304,6 +1336,15 @@ void TerminalWidget::keyPressEvent(QKeyEvent* event) {
     if (bytes.empty()) {
         QAbstractScrollArea::keyPressEvent(event);
         return;
+    }
+    hidePointer();
+    if (m_behaviour.freeType && m_session->terminal().hasSelection()) {
+        const bool erase = event->key() == Qt::Key_Backspace || event->key() == Qt::Key_Delete;
+        const QString text = event->text();
+        if ((erase || (!text.isEmpty() && text.front().isPrint())) && deleteSelectedInput() && erase) {
+            event->accept();
+            return;
+        }
     }
     sendUserInput(bytes);
     m_cursorBlinkOn = true;
@@ -1571,6 +1612,10 @@ void TerminalWidget::acceptCompletion(int row) {
 }
 
 void TerminalWidget::inputMethodEvent(QInputMethodEvent* event) {
+    if (m_localMode) {
+        event->ignore();
+        return;
+    }
     if (m_session && !event->commitString().isEmpty()) {
         sendUserInput(event->commitString().toStdString());
         scrollToBottom();
@@ -1711,7 +1756,7 @@ void TerminalWidget::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::MiddleButton) {
         QClipboard* clipboard = QApplication::clipboard();
         if (clipboard->supportsSelection()) {
-            paste(clipboard->text(QClipboard::Selection));
+            requestPaste(clipboard->text(QClipboard::Selection));
         }
         event->accept();
         return;
@@ -1784,6 +1829,7 @@ void TerminalWidget::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     const QPoint pos = event->position().toPoint();
+    showPointer();
     if (m_selecting && (event->buttons() & Qt::LeftButton)) {
         updateSelectionDrag(pos);
         event->accept();
@@ -1796,6 +1842,8 @@ void TerminalWidget::mouseMoveEvent(QMouseEvent* event) {
     }
     if (event->buttons() == Qt::NoButton) {
         updateHover(pos, event->modifiers());
+        m_pointerCell = gridPointAt(pos);
+        updateBrackets();
     }
     QAbstractScrollArea::mouseMoveEvent(event);
 }
@@ -1811,6 +1859,11 @@ void TerminalWidget::mouseReleaseEvent(QMouseEvent* event) {
         m_autoScrollTimer.stop();
         if (m_session->terminal().hasSelection()) {
             finishSelection();
+        } else if (m_localMode) {
+            m_localMode->setCursor(gridPointAt(pos));
+            viewport()->update();
+        } else if (m_behaviour.freeType && event->modifiers() == Qt::NoModifier) {
+            moveShellCursor(gridPointAt(pos));
         }
         event->accept();
         return;
@@ -1878,6 +1931,18 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent* event) {
         event->accept(); // the right button belongs to the application
         return;
     }
+    if (m_behaviour.rightClickPastes && event->reason() == QContextMenuEvent::Mouse &&
+        !(event->modifiers() & Qt::ShiftModifier)) { // Shift still shows the menu
+        if (m_session->terminal().hasSelection()) {
+            copySelection();
+            m_session->terminal().clearSelection();
+            viewport()->update();
+        } else {
+            pasteFromClipboard();
+        }
+        event->accept();
+        return;
+    }
     QMenu menu(this);
     const QString link = linkAt(event->pos());
     if (!link.isEmpty()) {
@@ -1889,7 +1954,7 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent* event) {
     QAction* copy = menu.addAction(tr("Copy"), this, [this] { copySelection(); });
     copy->setEnabled(m_session->terminal().hasSelection());
     QAction* pasteAction =
-        menu.addAction(tr("Paste"), this, [this] { paste(QApplication::clipboard()->text()); });
+        menu.addAction(tr("Paste"), this, &TerminalWidget::pasteFromClipboard);
     pasteAction->setEnabled(m_session->isRunning() && !QApplication::clipboard()->text().isEmpty());
     menu.addSeparator();
     menu.addAction(tr("Select All"), this, &TerminalWidget::selectAll);
@@ -1900,6 +1965,7 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent* event) {
 
 void TerminalWidget::resizeEvent(QResizeEvent* event) {
     QAbstractScrollArea::resizeEvent(event);
+    updateGutter();
     const bool atBottom = isScrolledToBottom();
     updateGridSize();
     updateScrollBar(atBottom);

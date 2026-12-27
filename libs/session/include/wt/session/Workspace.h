@@ -37,6 +37,8 @@ struct LayoutNode {
 struct TabState {
     LayoutNode root;
     int activePane = 0; // index in depth-first order
+    std::string title;  // given by the user; empty: from the active pane
+    std::string color;  // "#rrggbb" or empty
 
     friend bool operator==(const TabState&, const TabState&) = default;
 };

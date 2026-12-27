@@ -27,11 +27,17 @@ public:
     // Takes over `connection` (switches it to non-blocking mode) and starts the I/O thread.
     static std::unique_ptr<SshShell> start(std::shared_ptr<SshConnection> connection, const ShellOptions& options,
                                            Callbacks callbacks, std::string* error);
+    // Another shell (or command, see ShellOptions::pty) on the connection of `other`, without
+    // logging in again. The connection stays open until all of its shells are closed. Waits for the
+    // server's answer. Port forwards and X11 stay with the first shell.
+    static std::unique_ptr<SshShell> share(const SshShell& other, const ShellOptions& options, Callbacks callbacks,
+                                           std::string* error);
     ~SshShell();
 
     void write(std::string_view data);
     void resize(int rows, int columns, int pixelWidth, int pixelHeight);
-    // Closes the channel and stops the thread (no onClosed callback). Idempotent.
+    // Closes the channel (no onClosed callback) and, if no other shell uses it, the connection.
+    // Idempotent.
     void close();
     std::shared_ptr<SshConnection> connection() const;
 
@@ -50,9 +56,12 @@ public:
     bool x11Forwarding() const;
 
 private:
-    struct Impl;
-    explicit SshShell(std::unique_ptr<Impl> impl);
-    std::unique_ptr<Impl> m;
+    struct Channel;
+    struct Service; // the connection and its I/O thread, shared by all shells on it
+    SshShell(std::shared_ptr<Service> service, std::shared_ptr<Channel> channel);
+    std::shared_ptr<Service> m_service;
+    std::shared_ptr<Channel> m_channel;
+    bool m_closed = false;
 };
 
 } // namespace wt::ssh

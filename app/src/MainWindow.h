@@ -1,5 +1,7 @@
 #pragma once
 
+#include "CommandPalette.h"
+#include "CommandSender.h"
 #include "TerminalSession.h"
 
 #include "wt/session/Keymap.h"
@@ -9,14 +11,18 @@
 #include <QHash>
 #include <QMainWindow>
 #include <QPointer>
+#include <QTimer>
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 class AppContext;
 class QDockWidget;
+class LockScreen;
 class QLabel;
 class QMenu;
+class QuickBar;
 class SftpPanel;
 class QTabWidget;
 class TerminalPane;
@@ -81,8 +87,32 @@ public Q_SLOTS:
     void setSessionLogging(bool enabled);
     // Shows/hides the SFTP browser for the active SSH pane.
     void setFileBrowserVisible(bool visible);
+    void showCommandPalette();
+    void showTabSearch();
+    void setCommandSenderVisible(bool visible);
+    void editQuickCommands();
+    // Records what is typed in the active pane; stopping asks for a name and adds a quick command.
+    void setMacroRecording(bool enabled);
+    void searchOnline();
+    void duplicateTab(int index);
+    void renameTab(int index);
+    void closeOtherTabs(int index);
+    void closeTabsToRight(int index);
+    // Hides everything but the terminal.
+    void setFocusMode(bool enabled);
+    void setFullScreen(bool enabled);
+    void setLocalMode(bool enabled);
+    // Covers the window until the password is typed. False if there is none and the user did not
+    // choose one.
+    bool lockScreen();
 
 public:
+    CommandPalette* palette() const { return m_palette; }
+    CommandSender* commandSender() const { return m_sender; }
+    QuickBar* quickBar() const { return m_quickBar; }
+    LockScreen* lockScreenWidget() const;
+    bool canLockScreen() const;
+    void fillTabMenu(QMenu* menu, int index);
     // Typing in one pane goes to the others too: all panes of its tab, or of the window.
     enum class Broadcast { Off, Tab, All };
     void setBroadcast(Broadcast mode);
@@ -90,6 +120,8 @@ public:
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     TerminalPane* createPane();
@@ -114,6 +146,19 @@ private:
     void onTriggerNotification(TerminalPane* pane, const QString& title, const QString& message);
     QList<TerminalPane*> allPanes() const;
     void restoreNode(TerminalTab* tab, const wt::session::LayoutNode& node, TerminalPane* anchor);
+    void updateSettings(const std::function<void(wt::session::Settings&)>& change);
+    void applyWindowSettings();
+    void showPalette(QList<CommandPalette::Entry> entries, const QString& placeholder);
+    void sendToTarget(const QByteArray& bytes, CommandSender::Target target);
+    // Keeps a checkable action in step with a dock the user can close.
+    void trackDock(QDockWidget* dock, wt::session::Action id);
+    void showDock(QDockWidget* dock, wt::session::Action id, bool visible);
+    void pasteInto(TerminalPane* pane, const QString& text, bool preview);
+    void closeTabs(const QList<int>& indexes);
+    bool confirmClosing(const QString& question);
+    void updateTabIcon(int index);
+    void contextMenuEntries(TerminalPane* pane, QMenu* menu);
+    void syncLocalMode();
     void startPaneFromState(TerminalPane* pane, const wt::session::PaneState& state);
 
     Options m_options;
@@ -129,4 +174,17 @@ private:
     QLabel* m_broadcastLabel = nullptr;
     Broadcast m_broadcast = Broadcast::Off;
     bool m_closing = false;
+
+    CommandPalette* m_palette = nullptr;
+    QDockWidget* m_senderDock = nullptr;
+    CommandSender* m_sender = nullptr;
+    QuickBar* m_quickBar = nullptr;
+    QPointer<LockScreen> m_lockScreen;
+    QList<QPointer<QAction>> m_disabledByLock;
+    QTimer m_idleTimer;
+    std::optional<QByteArray> m_macro; // being recorded
+    QPointer<TerminalPane> m_macroPane;
+    bool m_focusMode = false;
+    QList<QPointer<QWidget>> m_hiddenForFocus;
+    QLabel* m_modeLabel = nullptr;
 };

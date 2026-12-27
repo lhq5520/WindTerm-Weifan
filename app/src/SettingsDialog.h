@@ -36,6 +36,7 @@ private:
     QWidget* createKeyboardPage();
     QWidget* createSshPage();
     QWidget* createLoggingPage();
+    QWidget* createWindowPage();
     void reloadTriggers();
     void editTrigger(int index); // -1: add
     void loadKeymap(const wt::session::Keymap& keymap);
@@ -71,4 +72,17 @@ private:
     QSpinBox* m_vaultLock = nullptr;
     QCheckBox* m_restoreWorkspace = nullptr;
     QComboBox* m_language = nullptr;
+    QComboBox* m_uiTheme = nullptr;
+    QSpinBox* m_opacity = nullptr;
+    QComboBox* m_rightClick = nullptr;
+    QCheckBox* m_confirmPaste = nullptr;
+    QCheckBox* m_hidePointer = nullptr;
+    QCheckBox* m_timestamps = nullptr;
+    QCheckBox* m_brackets = nullptr;
+    QCheckBox* m_syntax = nullptr;
+    QCheckBox* m_freeType = nullptr;
+    QSpinBox* m_lockMinutes = nullptr;
+    QLabel* m_lockStatus = nullptr;
+    std::string m_lockPassword;
+    QLineEdit* m_searchUrl = nullptr;
 };

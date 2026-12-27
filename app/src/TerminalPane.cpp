@@ -29,6 +29,9 @@ TerminalPane::TerminalPane(AppContext* context, QWidget* parent)
     connect(m_searchBar, &SearchBar::closed, m_terminal, [this] { m_terminal->setFocus(); });
     connect(m_terminal, &TerminalWidget::focusReceived, this, [this] { Q_EMIT activated(this); });
     connect(m_terminal, &TerminalWidget::bellRang, this, [this] { Q_EMIT bellRang(this); });
+    connect(m_terminal, &TerminalWidget::searchRequested, this, &TerminalPane::showSearch);
+    connect(m_terminal, &TerminalWidget::searchStepRequested, this,
+            [this](bool forward) { forward ? findNext() : findPrevious(); });
     wireSession();
     applySettings();
 }
@@ -182,6 +185,7 @@ void TerminalPane::applySettings() {
     const auto& settings = m_context->settings();
     const QString themeOverride = m_profile ? QString::fromStdString(m_profile->theme) : QString();
     m_terminal->setAppearance(TerminalAppearance::fromSettings(settings, themeOverride));
+    m_terminal->setBehaviour(TerminalBehaviour::fromSettings(settings.window));
     m_session->terminal().setScrollbackLimit(static_cast<std::size_t>(settings.terminal.scrollbackLines));
     m_session->setTriggers(m_context->triggers());
     m_terminal->setHighlightRules(m_context->triggers());

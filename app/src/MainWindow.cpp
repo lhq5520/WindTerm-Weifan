@@ -1,6 +1,8 @@
 #include "MainWindow.h"
 
 #include "AppContext.h"
+#include "LockScreen.h"
+#include "QuickBar.h"
 #include "SerialBackend.h"
 #include "SessionDialogs.h"
 #include "SettingsDialog.h"
@@ -91,6 +93,26 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
     createMenus();
     applyKeymap();
 
+    applyWindowSettings();
+    m_idleTimer.setSingleShot(true);
+    connect(&m_idleTimer, &QTimer::timeout, this, [this] {
+        if (canLockScreen()) {
+            lockScreen();
+        }
+    });
+    qApp->installEventFilter(this);
+    m_tabs->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_tabs->tabBar(), &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
+        if (const int index = m_tabs->tabBar()->tabAt(pos); index >= 0) {
+            QMenu menu(this);
+            fillTabMenu(&menu, index);
+            menu.exec(m_tabs->tabBar()->mapToGlobal(pos));
+        }
+    });
+    connect(m_tabs, &QTabWidget::tabBarDoubleClicked, this, [this](int index) {
+        index >= 0 ? renameTab(index) : static_cast<void>(newTab());
+    });
+
     // The first tab exists before start() so callers can connect to its session.
     m_firstPane = createPane();
     addTab(m_firstPane);
@@ -132,6 +154,8 @@ wt::session::WindowState MainWindow::captureState() const {
         if (TerminalTab* tab = tabAt(i)) {
             wt::session::TabState tabState;
             tabState.root = tab->captureLayout();
+            tabState.title = tab->customTitle().toStdString();
+            tabState.color = tab->color().isValid() ? tab->color().name().toStdString() : std::string();
             tabState.activePane = std::max(0, static_cast<int>(tab->panes().indexOf(tab->activePane())));
             state.tabs.push_back(std::move(tabState));
         }
@@ -151,6 +175,8 @@ bool MainWindow::restoreState(const wt::session::WindowState& state) {
         TerminalPane* anchor = i == 0 ? m_firstPane : createPane();
         TerminalTab* tab = i == 0 ? tabAt(0) : addTab(anchor);
         restoreNode(tab, state.tabs[i].root, anchor);
+        tab->setCustomTitle(QString::fromStdString(state.tabs[i].title));
+        tab->setColor(QColor::fromString(QString::fromStdString(state.tabs[i].color)));
         const QList<TerminalPane*> panes = tab->panes();
         const int active = state.tabs[i].activePane;
         if (active >= 0 && active < panes.size()) {
@@ -259,17 +285,16 @@ TerminalPane* MainWindow::createPane() {
     QPointer<TerminalPane> guarded(pane);
     connect(pane->session(), &TerminalSession::inputSent, this, [this, guarded](const QByteArray& bytes) {
         if (guarded) {
+            if (m_macro && guarded == m_macroPane) {
+                m_macro->append(bytes);
+            }
             broadcastFrom(guarded, bytes);
         }
     });
-    connect(pane->terminal(), &TerminalWidget::contextMenuAboutToShow, this, [this](QMenu* menu) {
-        menu->addSeparator();
-        menu->addAction(action(Action::SplitRight));
-        menu->addAction(action(Action::SplitDown));
-        menu->addAction(action(Action::ClosePane));
-        menu->addSeparator();
-        menu->addAction(action(Action::Find));
-    });
+    connect(pane->terminal(), &TerminalWidget::contextMenuAboutToShow, this,
+            [this, pane](QMenu* menu) { contextMenuEntries(pane, menu); });
+    connect(pane->terminal(), &TerminalWidget::localModeChanged, this, &MainWindow::syncLocalMode);
+    pane->terminal()->setPasteHandler([this, pane](const QString& text) { pasteInto(pane, text, false); });
     return pane;
 }
 
@@ -350,7 +375,8 @@ void MainWindow::syncPaneActions() {
     QAction* log = action(Action::ToggleSessionLog);
     const QSignalBlocker blocker(log);
     log->setChecked(pane && pane->isLogging());
-    log->setEnabled(pane != nullptr);
+    log->setEnabled(pane != nullptr && !m_lockScreen);
+    syncLocalMode();
 }
 
 void MainWindow::setBroadcast(Broadcast mode) {
@@ -599,7 +625,8 @@ void MainWindow::updateTitles() {
             if (tab->paneCount() > 1) {
                 title += QStringLiteral(" [%1]").arg(tab->paneCount());
             }
-            m_tabs->setTabText(i, title);
+            m_tabs->setTabText(i, title.replace(QLatin1Char('&'), QStringLiteral("&&")));
+            updateTabIcon(i);
         }
     }
     const TerminalTab* tab = currentTab();
@@ -615,6 +642,11 @@ void MainWindow::reportError(const QString& message) {
     statusBar()->showMessage(message, 10000);
 }
 
+bool MainWindow::confirmClosing(const QString& question) {
+    return !m_context->settings().confirmCloseRunning || isHeadless() ||
+           QMessageBox::question(this, QApplication::applicationDisplayName(), question) == QMessageBox::Yes;
+}
+
 void MainWindow::closeEvent(QCloseEvent* event) {
     int running = 0;
     for (int i = 0; i < m_tabs->count(); ++i) {
@@ -624,14 +656,10 @@ void MainWindow::closeEvent(QCloseEvent* event) {
             }
         }
     }
-    if (running > 0 && m_context->settings().confirmCloseRunning && !isHeadless()) {
-        const auto answer = QMessageBox::question(
-            this, QApplication::applicationDisplayName(),
-            tr("%n session(s) are still running. Close the window anyway?", nullptr, running));
-        if (answer != QMessageBox::Yes) {
-            event->ignore();
-            return;
-        }
+    if (running > 0 &&
+        !confirmClosing(tr("%n session(s) are still running. Close the window anyway?", nullptr, running))) {
+        event->ignore();
+        return;
     }
     if (m_context->settings().restoreWorkspace) {
         wt::session::WorkspaceState workspace;
@@ -660,7 +688,10 @@ void MainWindow::createActions() {
     files->setCheckable(true);
     files->setEnabled(sshSupported());
     connect(files, &QAction::toggled, this, &MainWindow::setFileBrowserVisible);
-    for (const Action checkable : {Action::ToggleSessionLog, Action::BroadcastToTab, Action::BroadcastToAll}) {
+    for (const Action checkable :
+         {Action::ToggleSessionLog, Action::BroadcastToTab, Action::BroadcastToAll, Action::CommandSender,
+          Action::QuickBar, Action::RecordMacro, Action::FocusMode, Action::FullScreen, Action::ToggleTimestamps,
+          Action::LocalMode, Action::FreeType, Action::LocalFiles, Action::RemoteMonitor}) {
         action(checkable)->setCheckable(true);
     }
 }
@@ -718,7 +749,7 @@ void MainWindow::triggerAction(Action id) {
         if (edit) {
             edit->paste();
         } else if (view) {
-            view->paste(QApplication::clipboard()->text());
+            view->pasteFromClipboard();
         }
         break;
     case Action::SelectAll:
@@ -764,6 +795,36 @@ void MainWindow::triggerAction(Action id) {
     case Action::Settings: showSettings(); break;
     case Action::ToggleFileBrowser: break; // a checkable action: see setFileBrowserVisible()
     case Action::Reconnect: reconnectActive(); break;
+    case Action::CommandPalette: showCommandPalette(); break;
+    case Action::SearchTabs: showTabSearch(); break;
+    case Action::CommandSender: setCommandSenderVisible(action(id)->isChecked()); break;
+    case Action::QuickBar:
+        updateSettings([&](wt::session::Settings& s) { s.window.quickBar = action(id)->isChecked(); });
+        break;
+    case Action::PasteDialog: pasteInto(pane, QApplication::clipboard()->text(), true); break;
+    case Action::SearchOnline: searchOnline(); break;
+    case Action::RecordMacro: setMacroRecording(action(id)->isChecked()); break;
+    case Action::DuplicateTab: duplicateTab(m_tabs->currentIndex()); break;
+    case Action::RenameTab: renameTab(m_tabs->currentIndex()); break;
+    case Action::CloseOtherTabs: closeOtherTabs(m_tabs->currentIndex()); break;
+    case Action::CloseTabsToRight: closeTabsToRight(m_tabs->currentIndex()); break;
+    case Action::FocusMode: setFocusMode(action(id)->isChecked()); break;
+    case Action::FullScreen: setFullScreen(action(id)->isChecked()); break;
+    case Action::LockScreen: lockScreen(); break;
+    case Action::ToggleTimestamps:
+        updateSettings([&](wt::session::Settings& s) { s.window.timestamps = action(id)->isChecked(); });
+        break;
+    case Action::LocalMode: setLocalMode(action(id)->isChecked()); break;
+    case Action::FreeType:
+        updateSettings([&](wt::session::Settings& s) { s.window.freeType = action(id)->isChecked(); });
+        break;
+    case Action::NewTcpSession:
+    case Action::ImportSessions:
+    case Action::SendFile:
+    case Action::ReceiveFile:
+    case Action::LocalFiles:
+    case Action::RemoteMonitor:
+    case Action::NetworkTools:
     case Action::Count_: break;
     }
 }
@@ -788,15 +849,23 @@ void MainWindow::createMenus() {
     QMenu* edit = menuBar()->addMenu(tr("&Edit"));
     edit->addAction(action(Action::Copy));
     edit->addAction(action(Action::Paste));
+    edit->addAction(action(Action::PasteDialog));
     edit->addAction(action(Action::SelectAll));
     edit->addSeparator();
     edit->addAction(action(Action::Find));
     edit->addAction(action(Action::FindNext));
     edit->addAction(action(Action::FindPrevious));
+    edit->addAction(action(Action::SearchOnline));
+    edit->addSeparator();
+    edit->addAction(action(Action::LocalMode));
+    edit->addAction(action(Action::FreeType));
     edit->addSeparator();
     edit->addAction(action(Action::ClearScrollback));
 
     QMenu* view = menuBar()->addMenu(tr("&View"));
+    view->addAction(action(Action::CommandPalette));
+    view->addAction(action(Action::SearchTabs));
+    view->addSeparator();
     view->addAction(action(Action::SplitRight));
     view->addAction(action(Action::SplitDown));
     view->addAction(action(Action::FocusNextPane));
@@ -804,6 +873,18 @@ void MainWindow::createMenus() {
     view->addSeparator();
     view->addAction(action(Action::NextTab));
     view->addAction(action(Action::PreviousTab));
+    view->addAction(action(Action::RenameTab));
+    view->addAction(action(Action::DuplicateTab));
+    view->addAction(action(Action::CloseOtherTabs));
+    view->addAction(action(Action::CloseTabsToRight));
+    view->addSeparator();
+    view->addAction(action(Action::QuickBar));
+    view->addAction(action(Action::CommandSender));
+    view->addAction(action(Action::ToggleTimestamps));
+    view->addSeparator();
+    view->addAction(action(Action::FocusMode));
+    view->addAction(action(Action::FullScreen));
+    view->addAction(action(Action::LockScreen));
     view->addSeparator();
     view->addAction(action(Action::ZoomIn));
     view->addAction(action(Action::ZoomOut));
@@ -826,6 +907,8 @@ void MainWindow::createMenus() {
     });
     session->addAction(action(Action::BroadcastToTab));
     session->addAction(action(Action::BroadcastToAll));
+    session->addAction(action(Action::RecordMacro));
+    session->addAction(tr("Quick Commands..."), this, &MainWindow::editQuickCommands);
     session->addSeparator();
     m_sessionsMenu = session->addMenu(tr("&Open Saved Session"));
     rebuildSessionsMenu();
@@ -855,6 +938,7 @@ void MainWindow::applyKeymap() {
 
 void MainWindow::applySettings() {
     applyKeymap();
+    applyWindowSettings();
     rebuildThemeMenu();
     for (int i = 0; i < m_tabs->count(); ++i) {
         if (TerminalTab* tab = tabAt(i)) {
@@ -929,6 +1013,17 @@ void MainWindow::showSettings() {
     if (dialog.exec() == QDialog::Accepted) {
         if (!m_context->setSettings(dialog.settings())) {
             reportError(tr("Could not save settings: %1").arg(m_context->lastError()));
+        }
+        if (m_context->settings().window.lockMinutes > 0 && !canLockScreen()) {
+            // Nothing could unlock the window: ask for a password now rather than not locking later.
+            const auto password = LockScreen::askNewPassword(this);
+            updateSettings([&](wt::session::Settings& s) {
+                if (password) {
+                    s.window.lockPassword = LockScreen::hashPassword(*password).toStdString();
+                } else {
+                    s.window.lockMinutes = 0;
+                }
+            });
         }
     }
 }

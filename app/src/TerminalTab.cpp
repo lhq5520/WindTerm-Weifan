@@ -154,8 +154,21 @@ void TerminalTab::focusNextPane(bool forward) {
 }
 
 QString TerminalTab::title() const {
+    if (!m_customTitle.isEmpty()) {
+        return m_customTitle;
+    }
     TerminalPane* pane = activePane();
     return pane ? pane->title() : QString();
+}
+
+void TerminalTab::setCustomTitle(const QString& title) {
+    m_customTitle = title.trimmed();
+    Q_EMIT titleChanged();
+}
+
+void TerminalTab::setColor(const QColor& color) {
+    m_color = color;
+    Q_EMIT titleChanged();
 }
 
 namespace {

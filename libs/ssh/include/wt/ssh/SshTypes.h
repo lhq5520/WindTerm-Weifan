@@ -103,6 +103,7 @@ struct ForwardStatus {
 
 struct ShellOptions {
     std::string term = "xterm-256color";
+    bool pty = true; // false: just run `command`, its output arrives unchanged
     int rows = 24;
     int columns = 80;
     int pixelWidth = 0;

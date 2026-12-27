@@ -1,5 +1,6 @@
 #include "SettingsDialog.h"
 
+#include "LockScreen.h"
 #include "TerminalWidget.h"
 #include "Translations.h"
 #include "TriggerEditDialog.h"
@@ -46,6 +47,7 @@ SettingsDialog::SettingsDialog(const Settings& settings, QWidget* parent) : QDia
     auto* pages = new QTabWidget(this);
     pages->addTab(createAppearancePage(), tr("Appearance"));
     pages->addTab(createTerminalPage(), tr("Terminal"));
+    pages->addTab(createWindowPage(), tr("Window"));
     pages->addTab(createKeyboardPage(), tr("Keyboard"));
     pages->addTab(createSshPage(), tr("SSH && Security"));
     pages->addTab(createLoggingPage(), tr("Logging && Triggers"));
@@ -148,6 +150,93 @@ QWidget* SettingsDialog::createTerminalPage() {
     form->addRow(m_clipboardWrite);
     form->addRow(m_optionAsMeta);
     form->addRow(m_confirmClose);
+    return page;
+}
+
+QWidget* SettingsDialog::createWindowPage() {
+    auto* page = new QWidget(this);
+    auto* form = new QFormLayout(page);
+    const WindowSettings& w = m_original.window;
+    m_uiTheme = new QComboBox(page);
+    m_uiTheme->setObjectName(QStringLiteral("uiTheme"));
+    m_uiTheme->addItem(tr("Like the system"), static_cast<int>(UiTheme::System));
+    m_uiTheme->addItem(tr("Light"), static_cast<int>(UiTheme::Light));
+    m_uiTheme->addItem(tr("Dark"), static_cast<int>(UiTheme::Dark));
+    m_uiTheme->setCurrentIndex(std::max(0, m_uiTheme->findData(static_cast<int>(w.theme))));
+    m_opacity = new QSpinBox(page);
+    m_opacity->setObjectName(QStringLiteral("opacity"));
+    m_opacity->setRange(20, 100);
+    m_opacity->setSuffix(QStringLiteral(" %"));
+    m_opacity->setValue(w.opacity);
+    m_rightClick = new QComboBox(page);
+    m_rightClick->setObjectName(QStringLiteral("rightClick"));
+    m_rightClick->addItem(tr("Show the menu"), static_cast<int>(RightClick::Menu));
+    m_rightClick->addItem(tr("Copy the selection, else paste"), static_cast<int>(RightClick::Paste));
+    m_rightClick->setCurrentIndex(std::max(0, m_rightClick->findData(static_cast<int>(w.rightClick))));
+    auto check = [page](const QString& text, bool on, const QString& name) {
+        auto* box = new QCheckBox(text, page);
+        box->setObjectName(name);
+        box->setChecked(on);
+        return box;
+    };
+    m_confirmPaste = check(tr("Show several lines of text before pasting them"), w.confirmMultilinePaste,
+                           QStringLiteral("confirmPaste"));
+    m_hidePointer = check(tr("Hide the mouse pointer while typing"), w.hidePointerWhileTyping,
+                          QStringLiteral("hidePointer"));
+    m_timestamps = check(tr("Show when each line arrived"), w.timestamps, QStringLiteral("timestamps"));
+    m_brackets = check(tr("Mark matching brackets"), w.matchBrackets, QStringLiteral("matchBrackets"));
+    m_syntax = check(tr("Colour errors, warnings, addresses and times in plain output"), w.highlightSyntax,
+                     QStringLiteral("highlightSyntax"));
+    m_freeType = check(tr("Edit the command line with the mouse (free type mode)"), w.freeType,
+                       QStringLiteral("freeType"));
+    m_searchUrl = new QLineEdit(QString::fromStdString(w.searchUrl), page);
+    m_searchUrl->setObjectName(QStringLiteral("searchUrl"));
+    m_searchUrl->setToolTip(tr("%s stands for the selected text"));
+    m_lockMinutes = new QSpinBox(page);
+    m_lockMinutes->setObjectName(QStringLiteral("lockMinutes"));
+    m_lockMinutes->setRange(0, 24 * 60);
+    m_lockMinutes->setSuffix(tr(" min"));
+    m_lockMinutes->setSpecialValueText(tr("Never"));
+    m_lockMinutes->setValue(w.lockMinutes);
+    m_lockPassword = w.lockPassword;
+    m_lockStatus = new QLabel(page);
+    m_lockStatus->setWordWrap(true);
+    auto updateStatus = [this] {
+        m_lockStatus->setText(m_lockPassword.empty()
+                                  ? tr("Without a password of its own the lock screen asks for the master password "
+                                       "of the credential vault.")
+                                  : tr("The lock screen has its own password."));
+    };
+    updateStatus();
+    auto* setPassword = new QPushButton(tr("Set Password..."), page);
+    connect(setPassword, &QPushButton::clicked, this, [this, updateStatus] {
+        if (const auto password = LockScreen::askNewPassword(this)) {
+            m_lockPassword = LockScreen::hashPassword(*password).toStdString();
+            updateStatus();
+        }
+    });
+    auto* clearPassword = new QPushButton(tr("Remove Password"), page);
+    connect(clearPassword, &QPushButton::clicked, this, [this, updateStatus] {
+        m_lockPassword.clear();
+        updateStatus();
+    });
+    auto* lockRow = new QHBoxLayout;
+    lockRow->addWidget(m_lockMinutes);
+    lockRow->addWidget(setPassword);
+    lockRow->addWidget(clearPassword);
+    lockRow->addStretch(1);
+    form->addRow(tr("Window theme:"), m_uiTheme);
+    form->addRow(tr("Opacity:"), m_opacity);
+    form->addRow(tr("Right click:"), m_rightClick);
+    form->addRow(m_confirmPaste);
+    form->addRow(m_freeType);
+    form->addRow(m_hidePointer);
+    form->addRow(m_timestamps);
+    form->addRow(m_brackets);
+    form->addRow(m_syntax);
+    form->addRow(tr("Online search:"), m_searchUrl);
+    form->addRow(tr("Lock the screen when idle for:"), lockRow);
+    form->addRow(QString(), m_lockStatus);
     return page;
 }
 
@@ -422,6 +511,21 @@ Settings SettingsDialog::settings() const {
     s.security.vaultLockMinutes = m_vaultLock->value();
     s.restoreWorkspace = m_restoreWorkspace->isChecked();
     s.language = m_language->currentData().toString().toStdString();
+    WindowSettings& w = s.window;
+    w.theme = static_cast<UiTheme>(m_uiTheme->currentData().toInt());
+    w.opacity = m_opacity->value();
+    w.rightClick = static_cast<RightClick>(m_rightClick->currentData().toInt());
+    w.confirmMultilinePaste = m_confirmPaste->isChecked();
+    w.hidePointerWhileTyping = m_hidePointer->isChecked();
+    w.timestamps = m_timestamps->isChecked();
+    w.matchBrackets = m_brackets->isChecked();
+    w.highlightSyntax = m_syntax->isChecked();
+    w.freeType = m_freeType->isChecked();
+    w.lockMinutes = m_lockMinutes->value();
+    w.lockPassword = m_lockPassword;
+    if (const QString url = m_searchUrl->text().trimmed(); url.startsWith(QStringLiteral("http"))) {
+        w.searchUrl = url.toStdString();
+    }
     return s;
 }
 

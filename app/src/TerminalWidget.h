@@ -6,6 +6,7 @@
 #include "wt/session/Settings.h"
 #include "wt/session/Theme.h"
 #include "wt/terminal/Cell.h"
+#include "wt/terminal/CopyMode.h"
 #include "wt/terminal/KeyEncoder.h"
 #include "wt/terminal/MouseEncoder.h"
 #include "wt/terminal/Search.h"
@@ -26,6 +27,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 class QListWidget;
@@ -49,6 +51,19 @@ struct TerminalAppearance {
     static QFont defaultFont();
     // Settings -> appearance (resolving the theme and the font).
     static TerminalAppearance fromSettings(const wt::session::Settings& settings, const QString& themeOverride = {});
+};
+
+// Optional extras of a terminal view (see wt::session::WindowSettings).
+struct TerminalBehaviour {
+    bool timestamps = false;
+    bool matchBrackets = true;
+    bool highlightSyntax = false;
+    bool freeType = false;
+    bool hidePointerWhileTyping = true;
+    bool rightClickPastes = false; // copies the selection if there is one, else pastes
+
+    static TerminalBehaviour fromSettings(const wt::session::WindowSettings& settings);
+    friend bool operator==(const TerminalBehaviour&, const TerminalBehaviour&) = default;
 };
 
 // Renders a TerminalSession's screen and scrollback, forwards keyboard / IME / mouse input and
@@ -84,7 +99,26 @@ public:
     // Open activated links with QDesktopServices (on by default); linkActivated() is always emitted.
     void setOpenLinksExternally(bool enabled) { m_openLinks = enabled; }
 
+    void setBehaviour(const TerminalBehaviour& behaviour);
+    const TerminalBehaviour& behaviour() const { return m_behaviour; }
+
     void paste(const QString& text);
+    // What the user's paste commands do: hand the text to `handler`, which may show it first and
+    // then calls paste(). Without a handler the text is pasted at once.
+    using PasteHandler = std::function<void(const QString& text)>;
+    void setPasteHandler(PasteHandler handler) { m_pasteHandler = std::move(handler); }
+    void pasteFromClipboard();
+    void requestPaste(const QString& text);
+
+    // Local mode: vi keys move a cursor over the text and select, nothing reaches the program.
+    void setLocalMode(bool enabled);
+    bool isLocalMode() const { return m_localMode != nullptr; }
+    const wt::terminal::CopyMode* localMode() const { return m_localMode.get(); }
+
+    // The bracket under the pointer or at the cursor and the one it belongs to.
+    std::optional<std::pair<wt::terminal::GridPoint, wt::terminal::GridPoint>> bracketPair() const { return m_brackets; }
+    // What the timestamp column shows for a viewport row.
+    QString timestampText(int viewportRow) const;
     // Copies the selection to the clipboard; returns false if nothing is selected.
     bool copySelection();
     void selectAll();
@@ -135,6 +169,10 @@ Q_SIGNALS:
     // A command line the user ran at a shell prompt (for the completion history). Only lines that
     // were echoed on the screen are reported, so passwords typed at silent prompts never are.
     void commandSubmitted(const QString& command);
+    void localModeChanged(bool enabled);
+    // From local mode: '/' and n / N.
+    void searchRequested();
+    void searchStepRequested(bool forward);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -163,12 +201,12 @@ private:
         int endColumn = 0; // inclusive
         QString url;
     };
-    enum class Highlight : std::uint8_t { None, Rule, Match, CurrentMatch, Selection };
+    enum class Highlight : std::uint8_t { None, Syntax, Rule, Match, CurrentMatch, Selection };
     struct RowHighlight {
         int startColumn;
         int endColumn; // inclusive
         Highlight kind;
-        int rule = -1; // Highlight::Rule: index into m_highlightRules
+        int rule = -1; // Rule: index into m_highlightRules; Syntax: palette colour
     };
 
     void onOutput();
@@ -209,6 +247,25 @@ private:
     void pruneImageCache(const std::vector<const wt::terminal::Terminal::Image*>& images) const;
     const QImage& cachedImage(const std::shared_ptr<const wt::terminal::Bitmap>& bitmap) const;
     std::vector<RowHighlight> searchHighlightsForRow(std::int64_t absoluteRow) const;
+
+    // Extras (TerminalWidgetExtras.cpp)
+    friend class TimestampGutter;
+    void updateGutter();
+    void paintGutter(QPainter& painter, const QRect& area) const;
+    void syntaxHighlights(std::int64_t absoluteRow, std::vector<RowHighlight>& out) const;
+    void updateBrackets();
+    std::optional<wt::terminal::GridPoint> matchingBracket(wt::terminal::GridPoint point) const;
+    void drawBrackets(QPainter& painter) const;
+    void drawLocalCursor(QPainter& painter) const;
+    void handleLocalModeKey(QKeyEvent* event);
+    void hidePointer();
+    void showPointer();
+    // The cells of the command line being edited, from after the prompt to its last character.
+    std::optional<std::pair<wt::terminal::GridPoint, wt::terminal::GridPoint>> editableRange() const;
+    int charactersBetween(wt::terminal::GridPoint from, wt::terminal::GridPoint to) const; // [from, to)
+    void moveShellCursor(wt::terminal::GridPoint target);
+    // Deletes the selected part of the command line; false if the selection is something else.
+    bool deleteSelectedInput();
 
     // User input (keys, IME, paste): command tracking, completion, then the session.
     void sendUserInput(std::string_view bytes);
@@ -292,6 +349,14 @@ private:
     QTimer m_outputTimer;
     QElapsedTimer m_lastShown;
     qint64 m_paintNanoseconds = 0; // smoothed
+
+    TerminalBehaviour m_behaviour;
+    PasteHandler m_pasteHandler;
+    QWidget* m_gutter = nullptr;
+    std::unique_ptr<wt::terminal::CopyMode> m_localMode;
+    std::optional<std::pair<wt::terminal::GridPoint, wt::terminal::GridPoint>> m_brackets;
+    std::optional<wt::terminal::GridPoint> m_pointerCell;
+    bool m_pointerHidden = false;
 
     // Painting state
     int m_lastCursorRow = 0;

@@ -70,7 +70,12 @@ WT_TEST(keymap_defaults_have_no_conflicts) {
     // Rarely used commands are reachable from the menus only (users can bind them).
     const std::vector<Action> menuOnly = {Action::NewTelnetSession, Action::NewSerialSession, Action::SendBreak,
                                           Action::PortForwarding,   Action::ToggleSessionLog, Action::BroadcastToTab,
-                                          Action::BroadcastToAll};
+                                          Action::BroadcastToAll,   Action::QuickBar,         Action::SearchOnline,
+                                          Action::RecordMacro,      Action::DuplicateTab,     Action::RenameTab,
+                                          Action::CloseOtherTabs,   Action::CloseTabsToRight, Action::ToggleTimestamps,
+                                          Action::FreeType,         Action::NewTcpSession,    Action::ImportSessions,
+                                          Action::SendFile,         Action::ReceiveFile,      Action::RemoteMonitor,
+                                          Action::NetworkTools};
     for (auto flavor : {KeymapFlavor::Standard, KeymapFlavor::Mac}) {
         const Keymap map = Keymap::defaults(flavor);
         WT_CHECK(map.conflicts().empty());

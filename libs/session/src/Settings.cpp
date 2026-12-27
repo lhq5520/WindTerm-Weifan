@@ -1,6 +1,7 @@
 #include "wt/session/Settings.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 
 namespace wt::session {
@@ -19,6 +20,9 @@ constexpr EnumName<BellStyle> kBellStyles[] = {
 constexpr EnumName<LogFormat> kLogFormats[] = {{LogFormat::Text, "text"}, {LogFormat::Raw, "raw"}};
 constexpr EnumName<CredentialStoreKind> kCredentialStores[] = {{CredentialStoreKind::Vault, "vault"},
                                                                {CredentialStoreKind::System, "system"}};
+constexpr EnumName<UiTheme> kUiThemes[] = {
+    {UiTheme::System, "system"}, {UiTheme::Light, "light"}, {UiTheme::Dark, "dark"}};
+constexpr EnumName<RightClick> kRightClicks[] = {{RightClick::Menu, "menu"}, {RightClick::Paste, "paste"}};
 constexpr EnumName<TriggerAction> kTriggerActions[] = {{TriggerAction::Highlight, "highlight"},
                                                        {TriggerAction::Notify, "notify"},
                                                        {TriggerAction::Beep, "beep"},
@@ -103,6 +107,30 @@ core::Json Settings::toJson() const {
     sec["credentialStore"] = enumToString(kCredentialStores, security.credentialStore);
     sec["vaultLockMinutes"] = security.vaultLockMinutes;
     json["restoreWorkspace"] = restoreWorkspace;
+    core::Json& w = json["window"];
+    w["theme"] = enumToString(kUiThemes, window.theme);
+    w["opacity"] = window.opacity;
+    w["quickBar"] = window.quickBar;
+    core::Json commands = core::Json::array();
+    for (const QuickCommand& command : window.quickCommands) {
+        core::Json q;
+        q["name"] = command.name;
+        q["text"] = command.text;
+        q["enter"] = command.enter;
+        commands.push(std::move(q));
+    }
+    w["quickCommands"] = std::move(commands);
+    w["rightClick"] = enumToString(kRightClicks, window.rightClick);
+    w["confirmMultilinePaste"] = window.confirmMultilinePaste;
+    w["hidePointerWhileTyping"] = window.hidePointerWhileTyping;
+    w["lockMinutes"] = window.lockMinutes;
+    w["lockPassword"] = window.lockPassword;
+    w["searchUrl"] = window.searchUrl;
+    w["timestamps"] = window.timestamps;
+    w["matchBrackets"] = window.matchBrackets;
+    w["highlightSyntax"] = window.highlightSyntax;
+    w["freeType"] = window.freeType;
+    w["monitor"] = window.monitor;
     json["language"] = language;
     return json;
 }
@@ -120,9 +148,45 @@ std::string unescapeTriggerText(std::string_view text) {
         case 't': out += '\t'; break;
         case 'e': out += '\x1b'; break;
         case '\\': out += '\\'; break;
+        case 'x': {
+            unsigned value = 0;
+            const char* const end = text.data() + std::min(text.size(), i + 3);
+            const auto result = std::from_chars(text.data() + i + 1, end, value, 16);
+            if (result.ec == std::errc() && result.ptr == text.data() + i + 3) {
+                out += static_cast<char>(value);
+                i += 2;
+            } else {
+                out += "\\x";
+            }
+            break;
+        }
         default:
             out += '\\';
             out += text[i];
+            break;
+        }
+    }
+    return out;
+}
+
+std::string escapeTriggerText(std::string_view bytes) {
+    std::string out;
+    for (const char c : bytes) {
+        switch (c) {
+        case '\r': out += "\\r"; break;
+        case '\n': out += "\\n"; break;
+        case '\t': out += "\\t"; break;
+        case '\x1b': out += "\\e"; break;
+        case '\\': out += "\\\\"; break;
+        default:
+            if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) {
+                constexpr char kDigits[] = "0123456789abcdef";
+                out += "\\x";
+                out += kDigits[static_cast<unsigned char>(c) >> 4];
+                out += kDigits[c & 0xF];
+            } else {
+                out += c;
+            }
             break;
         }
     }
@@ -207,6 +271,31 @@ Settings Settings::fromJson(const core::Json& json, std::vector<std::string>* wa
     s.security.vaultLockMinutes =
         static_cast<int>(std::clamp<std::int64_t>(sec["vaultLockMinutes"].toInt(30), 0, 7 * 24 * 60));
     s.restoreWorkspace = json["restoreWorkspace"].toBool(true);
+    const core::Json& w = json["window"];
+    const WindowSettings defaults;
+    s.window.theme = enumFromJson(kUiThemes, w["theme"], UiTheme::System, "window.theme", warnings);
+    s.window.opacity = static_cast<int>(std::clamp<std::int64_t>(w["opacity"].toInt(100), 20, 100));
+    s.window.quickBar = w["quickBar"].toBool(defaults.quickBar);
+    for (const core::Json& q : w["quickCommands"].items()) {
+        QuickCommand command{q["name"].toString(), q["text"].toString(), q["enter"].toBool(true)};
+        if (!command.text.empty()) {
+            s.window.quickCommands.push_back(std::move(command));
+        }
+    }
+    s.window.rightClick = enumFromJson(kRightClicks, w["rightClick"], RightClick::Menu, "window.rightClick", warnings);
+    s.window.confirmMultilinePaste = w["confirmMultilinePaste"].toBool(defaults.confirmMultilinePaste);
+    s.window.hidePointerWhileTyping = w["hidePointerWhileTyping"].toBool(defaults.hidePointerWhileTyping);
+    s.window.lockMinutes = static_cast<int>(std::clamp<std::int64_t>(w["lockMinutes"].toInt(0), 0, 24 * 60));
+    s.window.lockPassword = w["lockPassword"].toString();
+    s.window.searchUrl = w["searchUrl"].toString(defaults.searchUrl);
+    if (!s.window.searchUrl.starts_with("https://") && !s.window.searchUrl.starts_with("http://")) {
+        s.window.searchUrl = defaults.searchUrl;
+    }
+    s.window.timestamps = w["timestamps"].toBool(defaults.timestamps);
+    s.window.matchBrackets = w["matchBrackets"].toBool(defaults.matchBrackets);
+    s.window.highlightSyntax = w["highlightSyntax"].toBool(defaults.highlightSyntax);
+    s.window.freeType = w["freeType"].toBool(defaults.freeType);
+    s.window.monitor = w["monitor"].toBool(defaults.monitor);
     s.language = json["language"].toString();
     if (s.language.size() > 16 || s.language.find_first_not_of(
                                       "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-") != std::string::npos) {

@@ -319,6 +319,11 @@ bool AppContext::unlockVault(QWidget* parent) {
     return false;
 }
 
+bool AppContext::checkMasterPassword(const QString& password) const {
+    std::string error;
+    return vaultExists() && wt::security::CredentialVault::open(vaultPath().toStdString(), password.toStdString(), &error);
+}
+
 void AppContext::lockVault() {
     m_vaultLock.stop();
     const bool wasUnlocked = m_vault != nullptr;
@@ -374,6 +379,9 @@ bool AppContext::unlockVault(QWidget*) {
     return false;
 }
 void AppContext::lockVault() {}
+bool AppContext::checkMasterPassword(const QString&) const {
+    return false;
+}
 std::optional<std::string> AppContext::vaultCredential(const std::string&, QWidget*) {
     return std::nullopt;
 }

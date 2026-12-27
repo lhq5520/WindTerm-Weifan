@@ -85,6 +85,8 @@ public:
     // cancelled or the password was wrong (see lastError()).
     bool unlockVault(QWidget* parent = nullptr);
     void lockVault();
+    // Whether `password` is the vault's master password (does not unlock it).
+    bool checkMasterPassword(const QString& password) const;
     // A stored secret: from the vault (unlocking it first if needed) or, for "system:" ids, from the
     // operating system's store. nullopt if missing or locked.
     std::optional<std::string> credential(const std::string& id, QWidget* parent = nullptr);

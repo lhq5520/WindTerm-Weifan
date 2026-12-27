@@ -2,6 +2,7 @@
 
 #include "wt/session/Workspace.h"
 
+#include <QColor>
 #include <QList>
 #include <QPointer>
 #include <QWidget>
@@ -32,6 +33,11 @@ public:
     void focusNextPane(bool forward);
 
     QString title() const;
+    // A title given by the user (empty: the active pane's) and a colour to tell tabs apart.
+    void setCustomTitle(const QString& title);
+    QString customTitle() const { return m_customTitle; }
+    void setColor(const QColor& color);
+    QColor color() const { return m_color; }
     // The split layout with what every pane shows (session restore).
     wt::session::LayoutNode captureLayout() const;
 
@@ -46,4 +52,6 @@ private:
 
     QWidget* m_root = nullptr; // a TerminalPane or a QSplitter
     QPointer<TerminalPane> m_active;
+    QString m_customTitle;
+    QColor m_color;
 };

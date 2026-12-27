@@ -45,8 +45,10 @@ struct TriggerRule {
     friend bool operator==(const TriggerRule&, const TriggerRule&) = default;
 };
 
-// "\\r" -> CR, "\\n" -> LF, "\\t" -> tab, "\\e" -> ESC, "\\\\" -> backslash.
+// "\\r" -> CR, "\\n" -> LF, "\\t" -> tab, "\\e" -> ESC, "\\xHH" -> that byte, "\\\\" -> backslash.
 std::string unescapeTriggerText(std::string_view text);
+// The other way round, for recorded input.
+std::string escapeTriggerText(std::string_view bytes);
 
 struct LoggingSettings {
     bool autoStart = false;   // log every session from its start
@@ -76,6 +78,38 @@ struct CompletionSettings {
     friend bool operator==(const CompletionSettings&, const CompletionSettings&) = default;
 };
 
+// A button of the quick bar (also listed in the command palette). Recorded macros end up here too.
+struct QuickCommand {
+    std::string name;
+    std::string text; // with \r \n \t \e \\ escapes, see unescapeTriggerText()
+    bool enter = true; // press Enter afterwards
+
+    friend bool operator==(const QuickCommand&, const QuickCommand&) = default;
+};
+
+enum class UiTheme { System, Light, Dark };
+enum class RightClick { Menu, Paste };
+
+struct WindowSettings {
+    UiTheme theme = UiTheme::System;
+    int opacity = 100; // percent
+    bool quickBar = false;
+    std::vector<QuickCommand> quickCommands;
+    RightClick rightClick = RightClick::Menu;
+    bool confirmMultilinePaste = true; // show the paste dialog for text with several lines
+    bool hidePointerWhileTyping = true;
+    int lockMinutes = 0; // lock the screen after this much inactivity; 0 = never
+    std::string lockPassword; // salted hash; empty: the vault's master password, if there is a vault
+    std::string searchUrl = "https://www.google.com/search?q=%s"; // "Search Online"
+    bool timestamps = false;    // show when each line arrived
+    bool matchBrackets = true;  // highlight the bracket belonging to the one under the pointer/cursor
+    bool highlightSyntax = false; // colour errors, warnings, addresses, ... in plain output
+    bool freeType = false;      // a click moves the cursor on the command line, typing replaces selections
+    bool monitor = false;       // resource usage of the server of the active SSH session
+
+    friend bool operator==(const WindowSettings&, const WindowSettings&) = default;
+};
+
 // Application settings persisted as settings.json.
 struct Settings {
     static constexpr int kVersion = 1;
@@ -92,6 +126,7 @@ struct Settings {
     CompletionSettings completion;
     SecuritySettings security;
     bool restoreWorkspace = true; // reopen the last window layout and sessions on start
+    WindowSettings window;
     std::string language;         // user interface language: "" = system, "en", "zh_CN"
 
     core::Json toJson() const;

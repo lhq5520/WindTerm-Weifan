@@ -38,6 +38,30 @@ const std::vector<ActionInfo>& allActions() {
         {Action::ToggleSessionLog, "toggle-session-log", "Log Session to File"},
         {Action::BroadcastToTab, "broadcast-tab", "Broadcast Input to All Panes of the Tab"},
         {Action::BroadcastToAll, "broadcast-all", "Broadcast Input to All Tabs"},
+        {Action::CommandPalette, "command-palette", "Command Palette..."},
+        {Action::SearchTabs, "search-tabs", "Go to Tab..."},
+        {Action::CommandSender, "command-sender", "Command Sender"},
+        {Action::QuickBar, "quick-bar", "Quick Bar"},
+        {Action::PasteDialog, "paste-dialog", "Paste with Preview..."},
+        {Action::SearchOnline, "search-online", "Search Selection Online"},
+        {Action::RecordMacro, "record-macro", "Record Macro"},
+        {Action::DuplicateTab, "duplicate-tab", "Duplicate Tab"},
+        {Action::RenameTab, "rename-tab", "Rename Tab..."},
+        {Action::CloseOtherTabs, "close-other-tabs", "Close Other Tabs"},
+        {Action::CloseTabsToRight, "close-tabs-right", "Close Tabs to the Right"},
+        {Action::FocusMode, "focus-mode", "Focus Mode"},
+        {Action::FullScreen, "full-screen", "Full Screen"},
+        {Action::LockScreen, "lock-screen", "Lock Screen"},
+        {Action::ToggleTimestamps, "timestamps", "Show Timestamps"},
+        {Action::LocalMode, "local-mode", "Local Mode (vim keys)"},
+        {Action::FreeType, "free-type", "Free Type Mode"},
+        {Action::NewTcpSession, "new-tcp-session", "New Raw TCP Session..."},
+        {Action::ImportSessions, "import-sessions", "Import Sessions..."},
+        {Action::SendFile, "send-file", "Send File (X/Y/ZModem)..."},
+        {Action::ReceiveFile, "receive-file", "Receive File (X/Y/ZModem)..."},
+        {Action::LocalFiles, "local-files", "Local Files"},
+        {Action::RemoteMonitor, "remote-monitor", "Server Monitor"},
+        {Action::NetworkTools, "network-tools", "Network Tools..."},
     };
     return actions;
 }
@@ -99,6 +123,15 @@ Keymap Keymap::defaults(KeymapFlavor flavor) {
         bind(Action::Settings, {"Ctrl+,"});
         bind(Action::ToggleFileBrowser, {"Ctrl+Shift+B"});
         bind(Action::Reconnect, {"Ctrl+Shift+R"});
+        bind(Action::CommandPalette, {"Ctrl+Shift+P"});
+        bind(Action::SearchTabs, {"Ctrl+Shift+J"});
+        bind(Action::CommandSender, {"Ctrl+Shift+Return"});
+        bind(Action::PasteDialog, {"Ctrl+Shift+V"});
+        bind(Action::FocusMode, {"Ctrl+Shift+Z"});
+        bind(Action::FullScreen, {"Meta+Ctrl+F"});
+        bind(Action::LockScreen, {"Ctrl+Shift+L"});
+        bind(Action::LocalMode, {"Ctrl+Shift+Space"});
+        bind(Action::LocalFiles, {"Ctrl+Shift+E"});
     } else {
         // Control+Shift chords leave plain Control keys to the terminal application.
         bind(Action::NewTab, {"Ctrl+Shift+T"});
@@ -125,6 +158,15 @@ Keymap Keymap::defaults(KeymapFlavor flavor) {
         bind(Action::Settings, {"Ctrl+,"});
         bind(Action::ToggleFileBrowser, {"Ctrl+Shift+B"});
         bind(Action::Reconnect, {"Ctrl+Shift+R"});
+        bind(Action::CommandPalette, {"Ctrl+Shift+P"});
+        bind(Action::SearchTabs, {"Ctrl+Shift+J"});
+        bind(Action::CommandSender, {"Ctrl+Shift+Return"});
+        bind(Action::PasteDialog, {"Ctrl+Alt+V"});
+        bind(Action::FocusMode, {"Ctrl+Shift+Z"});
+        bind(Action::FullScreen, {"F11"});
+        bind(Action::LockScreen, {"Ctrl+Shift+L"});
+        bind(Action::LocalMode, {"Ctrl+Shift+Space"});
+        bind(Action::LocalFiles, {"Ctrl+Shift+Y"});
     }
     return map;
 }

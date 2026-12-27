@@ -8,10 +8,21 @@ add_library(wt_app STATIC
     src/AppContext.h
     src/credentials/SystemCredentials.cpp
     src/credentials/SystemCredentials.h
+    src/CommandPalette.cpp
+    src/CommandPalette.h
+    src/CommandSender.cpp
+    src/CommandSender.h
     src/ForwardEditDialog.cpp
     src/ForwardEditDialog.h
+    src/LockScreen.cpp
+    src/LockScreen.h
     src/MainWindow.cpp
     src/MainWindow.h
+    src/MainWindowTools.cpp
+    src/PasteDialog.cpp
+    src/PasteDialog.h
+    src/QuickBar.cpp
+    src/QuickBar.h
     src/PtyBackend.cpp
     src/PtyBackend.h
     src/SearchBar.cpp
@@ -32,6 +43,7 @@ add_library(wt_app STATIC
     src/TerminalTab.cpp
     src/TerminalTab.h
     src/TerminalWidget.cpp
+    src/TerminalWidgetExtras.cpp
     src/TerminalWidget.h
     src/Translations.cpp
     src/Translations.h

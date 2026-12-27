@@ -2,6 +2,7 @@
 
 add_library(wt_terminal STATIC
     include/wt/terminal/Cell.h
+    include/wt/terminal/CopyMode.h
     include/wt/terminal/KeyEncoder.h
     include/wt/terminal/KittyGraphics.h
     include/wt/terminal/MouseEncoder.h
@@ -11,6 +12,7 @@ add_library(wt_terminal STATIC
     include/wt/terminal/Sixel.h
     include/wt/terminal/Terminal.h
     include/wt/terminal/VtParser.h
+    src/CopyMode.cpp
     src/KeyEncoder.cpp
     src/KittyGraphics.cpp
     src/MouseEncoder.cpp

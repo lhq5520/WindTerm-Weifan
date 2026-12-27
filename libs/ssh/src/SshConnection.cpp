@@ -773,9 +773,9 @@ LIBSSH2_CHANNEL* SshConnection::openShellChannel(const ShellOptions& options, st
         libssh2_channel_setenv_ex(channel, name.c_str(), static_cast<unsigned>(name.size()), value.c_str(),
                                   static_cast<unsigned>(value.size()));
     }
-    if (libssh2_channel_request_pty_ex(channel, options.term.c_str(), static_cast<unsigned>(options.term.size()),
+    if (options.pty && libssh2_channel_request_pty_ex(channel, options.term.c_str(), static_cast<unsigned>(options.term.size()),
                                        nullptr, 0, options.columns, options.rows, options.pixelWidth,
-                                       options.pixelHeight) != 0) {
+                                                      options.pixelHeight) != 0) {
         libssh2_channel_free(channel);
         return fail("the server refused a terminal");
     }

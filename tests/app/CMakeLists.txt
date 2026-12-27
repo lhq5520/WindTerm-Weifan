@@ -14,6 +14,7 @@ function(wt_add_gui_test name source)
 endfunction()
 
 wt_add_gui_test(wt_protocol_app_tests ProtocolAppTests.cpp)
+wt_add_gui_test(wt_window_tools_tests WindowToolsTests.cpp)
 if(WIN32)
     wt_add_gui_test(wt_windows_app_tests WindowsAppTests.cpp)
 else()

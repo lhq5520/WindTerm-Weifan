@@ -115,6 +115,12 @@ core::Json WorkspaceState::toJson() const {
             core::Json t;
             t["layout"] = nodeToJson(tab.root);
             t["activePane"] = tab.activePane;
+            if (!tab.title.empty()) {
+                t["title"] = tab.title;
+            }
+            if (!tab.color.empty()) {
+                t["color"] = tab.color;
+            }
             tabs.push(std::move(t));
         }
         w["tabs"] = std::move(tabs);
@@ -138,6 +144,8 @@ std::optional<WorkspaceState> WorkspaceState::fromJson(const core::Json& json, s
                 }
                 return std::nullopt;
             }
+            tab.title = t["title"].toString();
+            tab.color = t["color"].toString();
             tab.activePane = static_cast<int>(std::clamp<std::int64_t>(t["activePane"].toInt(0), 0, tab.root.paneCount() - 1));
             window.tabs.push_back(std::move(tab));
         }

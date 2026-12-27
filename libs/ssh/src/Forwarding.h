@@ -46,6 +46,8 @@ public:
     // everything and is stored in `fatal`.
     bool process(std::string& fatal);
     void pollRequests(std::vector<PollRequest>& out) const;
+    // libssh2 is in the middle of opening a channel: no other one may be opened now.
+    bool isOpening() const { return m_opening != nullptr || m_listening != nullptr; }
     // Closes every channel and listener; the session must be in blocking mode (with a timeout).
     void shutdown();
 
