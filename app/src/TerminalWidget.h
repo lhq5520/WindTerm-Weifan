@@ -18,6 +18,7 @@
 #include <QFont>
 #include <QHash>
 #include <QImage>
+#include <QPixmap>
 #include <QPointer>
 #include <QTimer>
 #include <QUrl>
@@ -138,6 +139,7 @@ Q_SIGNALS:
 protected:
     void paintEvent(QPaintEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void keyReleaseEvent(QKeyEvent* event) override;
@@ -170,6 +172,16 @@ private:
     };
 
     void onOutput();
+    void showOutput();
+    // Rows are painted from a cache while their content stays the same (scrolling, other rows
+    // changing); the key covers everything drawLine() depends on.
+    quint64 rowKey(const wt::terminal::Line& line, std::int64_t absoluteRow,
+                   const std::optional<wt::terminal::SelectionRange>& selection,
+                   const std::vector<RowHighlight>& highlights) const;
+    void drawCachedLine(QPainter& painter, const wt::terminal::Line& line, int y, std::int64_t absoluteRow,
+                        const std::optional<wt::terminal::SelectionRange>& selection,
+                        const std::vector<RowHighlight>& highlights);
+    void clearRowCache();
     void onBell();
     void applyFont();
     void updateGridSize();
@@ -266,6 +278,20 @@ private:
     CompletionProvider m_completionProvider;
     int m_completionMinimum = 2;
     QListWidget* m_completion = nullptr;
+
+    struct CachedRow {
+        QPixmap pixmap; // null: seen once, worth caching when it is painted again
+        quint64 usedAt = 0;
+    };
+    QHash<quint64, CachedRow> m_rowCache;
+    quint64 m_frame = 0;
+    std::uint64_t m_rowCachePalette = 0;
+
+    // Output is shown at once when the view was idle, and at a limited rate while more keeps
+    // coming, which leaves the time to process it.
+    QTimer m_outputTimer;
+    QElapsedTimer m_lastShown;
+    qint64 m_paintNanoseconds = 0; // smoothed
 
     // Painting state
     int m_lastCursorRow = 0;

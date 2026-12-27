@@ -14,7 +14,7 @@ using wt::platform::IoState;
 
 namespace {
 
-constexpr std::size_t kReadChunk = 16 * 1024;
+constexpr std::size_t kReadChunk = 64 * 1024;
 // Upper bound per event-loop iteration so a flood of output cannot starve painting and input.
 constexpr std::size_t kReadBudget = 256 * 1024;
 // After the child exits, read what it left behind, but do not let a surviving background job that
@@ -129,19 +129,30 @@ void PtyBackend::resize(int rows, int columns, int pixelWidth, int pixelHeight) 
 }
 
 bool PtyBackend::drain(std::size_t budget) {
+    // Some systems hand out a kilobyte per read; collect more before the terminal processes it.
     char buffer[kReadChunk];
+    std::size_t used = 0;
     std::size_t total = 0;
     bool open = true;
-    while (total < budget) {
-        const auto result = m_pty->read(buffer, sizeof(buffer));
-        if (result.state == IoState::Ok) {
-            Q_EMIT dataReceived(QByteArray::fromRawData(buffer, static_cast<qsizetype>(result.bytes)));
-            total += result.bytes;
-            continue;
+    auto deliver = [&] {
+        if (used > 0) {
+            Q_EMIT dataReceived(QByteArray::fromRawData(buffer, static_cast<qsizetype>(used)));
+            used = 0;
         }
-        open = result.state == IoState::WouldBlock;
-        break;
+    };
+    while (total < budget && m_pty) {
+        const auto result = m_pty->read(buffer + used, sizeof(buffer) - used);
+        if (result.state != IoState::Ok) {
+            open = result.state == IoState::WouldBlock;
+            break;
+        }
+        used += result.bytes;
+        total += result.bytes;
+        if (sizeof(buffer) - used < kReadChunk / 4) {
+            deliver();
+        }
     }
+    deliver();
     return open;
 }
 

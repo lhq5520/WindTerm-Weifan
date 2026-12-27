@@ -23,6 +23,8 @@
 #include <QStyleHints>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <optional>
@@ -44,6 +46,9 @@ constexpr Qt::KeyboardModifier kLinkModifier = Qt::ControlModifier;
 // Longest a synchronized update (?2026) may hold back painting.
 constexpr int kSyncTimeoutMs = 150;
 constexpr int kAutoScrollIntervalMs = 50;
+// Limits for the time between two repaints while output keeps coming.
+constexpr int kMinFrameMs = 8;
+constexpr int kMaxFrameMs = 60;
 constexpr int kBlinkIntervalMs = 530;
 constexpr int kVisualBellMs = 120;
 constexpr int kMinFontPointSize = 4;
@@ -197,6 +202,9 @@ TerminalWidget::TerminalWidget(QWidget* parent) : QAbstractScrollArea(parent) {
 
     m_autoScrollTimer.setInterval(kAutoScrollIntervalMs);
     connect(&m_autoScrollTimer, &QTimer::timeout, this, &TerminalWidget::autoScrollSelection);
+    m_outputTimer.setSingleShot(true);
+    m_outputTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_outputTimer, &QTimer::timeout, this, &TerminalWidget::showOutput);
     m_syncTimer.setSingleShot(true);
     m_syncTimer.setInterval(kSyncTimeoutMs);
     connect(&m_syncTimer, &QTimer::timeout, this, [this] { viewport()->update(); });
@@ -234,6 +242,7 @@ void TerminalWidget::setSession(TerminalSession* session) {
         disconnect(m_session, nullptr, this, nullptr);
     }
     m_session = session;
+    clearRowCache();
     m_hoverLink.reset();
     m_searchMatches.clear();
     m_currentMatch = -1;
@@ -322,6 +331,7 @@ void TerminalWidget::setTerminalFont(const QFont& font) {
         const qreal advance = QFontMetricsF(f).horizontalAdvance(QLatin1Char('M'));
         f.setLetterSpacing(QFont::AbsoluteSpacing, m_cellWidth - advance);
     }
+    clearRowCache();
     const bool atBottom = isScrolledToBottom();
     updateGridSize();
     updateScrollBar(atBottom);
@@ -345,9 +355,24 @@ bool TerminalWidget::isScrolledToBottom() const {
 // Session / scrolling
 
 void TerminalWidget::onOutput() {
+    if (m_outputTimer.isActive()) {
+        return;
+    }
+    // At most a quarter of the time goes into painting.
+    const qint64 interval = std::clamp<qint64>(4 * m_paintNanoseconds / 1000000, kMinFrameMs, kMaxFrameMs);
+    if (m_lastShown.isValid() && m_lastShown.elapsed() < interval) {
+        m_outputTimer.start(static_cast<int>(interval - m_lastShown.elapsed()));
+        return;
+    }
+    showOutput();
+}
+
+void TerminalWidget::showOutput() {
+    m_outputTimer.stop();
     if (!m_session) {
         return;
     }
+    m_lastShown.start();
     const bool atBottom = isScrolledToBottom();
     updateScrollBar(atBottom);
     Terminal& term = m_session->terminal();
@@ -410,6 +435,11 @@ void TerminalWidget::advanceAnimations() {
 void TerminalWidget::showEvent(QShowEvent* event) {
     QAbstractScrollArea::showEvent(event);
     advanceAnimations(); // they stand still while the view is hidden
+}
+
+void TerminalWidget::hideEvent(QHideEvent* event) {
+    QAbstractScrollArea::hideEvent(event);
+    clearRowCache();
 }
 
 void TerminalWidget::onBell() {
@@ -521,6 +551,7 @@ void TerminalWidget::setSearchResults(std::vector<SearchMatch> matches, int curr
 
 void TerminalWidget::setHighlightRules(std::vector<CompiledTrigger> rules) {
     m_highlightRules.clear();
+    clearRowCache();
     for (auto& rule : rules) {
         if (rule.rule.action == wt::session::TriggerAction::Highlight) {
             m_highlightRules.push_back(std::move(rule));
@@ -598,6 +629,12 @@ void TerminalWidget::paintEvent(QPaintEvent* event) {
         painter.fillRect(event->rect(), fromRgb(m_appearance.theme.palette.background));
         return;
     }
+    QElapsedTimer clock;
+    clock.start();
+    ++m_frame;
+    if (m_outputTimer.isActive()) {
+        updateScrollBar(isScrolledToBottom()); // output that has not been shown yet
+    }
     const Terminal& term = m_session->terminal();
     const ColorPalette& palette = term.palette();
     const bool reverse = term.modes().reverseVideo;
@@ -609,6 +646,7 @@ void TerminalWidget::paintEvent(QPaintEvent* event) {
     const int lastRow = std::min(term.rows() - 1, event->rect().bottom() / m_cellHeight);
     const auto images = term.visibleImages();
     pruneImageCache(images);
+    const bool imagesBelow = std::any_of(images.begin(), images.end(), [](const auto* image) { return image->z < 0; });
     drawImages(painter, images, top, firstRow, lastRow, true); // negative z-index: under the text
     for (int row = firstRow; row <= lastRow; ++row) {
         const Line* line = term.absoluteLine(top + row);
@@ -618,7 +656,11 @@ void TerminalWidget::paintEvent(QPaintEvent* event) {
         const auto highlights = searchHighlightsForRow(top + row);
         const int y = row * m_cellHeight;
         if (line->size == LineSize::Normal) {
-            drawLine(painter, *line, y, top + row, selection, highlights);
+            if (imagesBelow) {
+                drawLine(painter, *line, y, top + row, selection, highlights);
+            } else {
+                drawCachedLine(painter, *line, y, top + row, selection, highlights);
+            }
             drawPlaceholders(painter, *line, y);
             continue;
         }
@@ -639,6 +681,85 @@ void TerminalWidget::paintEvent(QPaintEvent* event) {
         flash.setAlpha(60);
         painter.fillRect(viewport()->rect(), flash);
     }
+    // Keep what the view shows, plus some rows for scrolling back and forth.
+    if (m_rowCache.size() > term.rows() + 16) {
+        for (auto it = m_rowCache.begin(); it != m_rowCache.end();) {
+            it = it->usedAt + 1 < m_frame ? m_rowCache.erase(it) : std::next(it);
+        }
+    }
+    m_paintNanoseconds = (3 * m_paintNanoseconds + clock.nsecsElapsed()) / 4;
+}
+
+void TerminalWidget::clearRowCache() {
+    m_rowCache.clear();
+    m_rowCache.squeeze();
+}
+
+quint64 TerminalWidget::rowKey(const Line& line, std::int64_t absoluteRow, const std::optional<SelectionRange>& selection,
+                               const std::vector<RowHighlight>& highlights) const {
+    quint64 hash = 0x9E3779B97F4A7C15ull;
+    auto mix = [&hash](quint64 value) {
+        hash = (hash ^ value) * 0xD6E8FEB86659FD93ull;
+        hash ^= hash >> 32;
+    };
+    bool blinking = false;
+    for (const Cell& cell : line.cells) {
+        const auto words = std::bit_cast<std::array<quint64, 2>>(cell.attributes);
+        mix(words[0] ^ (static_cast<quint64>(cell.ch) << 8) ^ (static_cast<quint64>(cell.width) << 61));
+        mix(words[1]);
+        blinking = blinking || cell.attributes.has(Blink);
+    }
+    mix((blinking && !m_cursorBlinkOn ? 1u : 0u) | (m_session->terminal().modes().reverseVideo ? 2u : 0u));
+    if (selection && absoluteRow >= selection->start.row && absoluteRow <= selection->end.row) {
+        for (std::size_t column = 0; column < line.cells.size(); ++column) {
+            if (selection->contains(absoluteRow, static_cast<int>(column))) {
+                mix(column + 7);
+            }
+        }
+    }
+    for (const RowHighlight& h : highlights) {
+        mix(static_cast<quint64>(h.startColumn) << 32 | static_cast<quint32>(h.endColumn));
+        mix(static_cast<quint64>(h.kind) << 32 | static_cast<quint32>(h.rule));
+    }
+    if (m_hoverLink && m_hoverLink->row == absoluteRow) {
+        mix(static_cast<quint64>(m_hoverLink->startColumn) << 32 | static_cast<quint32>(m_hoverLink->endColumn) | 1ull << 63);
+    }
+    return hash;
+}
+
+void TerminalWidget::drawCachedLine(QPainter& painter, const Line& line, int y, std::int64_t absoluteRow,
+                                    const std::optional<SelectionRange>& selection,
+                                    const std::vector<RowHighlight>& highlights) {
+    const Terminal& term = m_session->terminal();
+    const ColorPalette& palette = term.palette();
+    const qreal ratio = painter.device()->devicePixelRatio();
+    quint64 look = 1469598103934665603ull; // colours and scale: a change empties the cache
+    for (const std::uint32_t color : palette.indexed) {
+        look = (look ^ color) * 1099511628211ull;
+    }
+    look = (look ^ palette.foreground ^ (static_cast<quint64>(palette.background) << 32)) * 1099511628211ull;
+    look ^= static_cast<quint64>(ratio * 64);
+    if (look != m_rowCachePalette) {
+        clearRowCache();
+        m_rowCachePalette = look;
+    }
+    const quint64 key = rowKey(line, absoluteRow, selection, highlights);
+    const auto it = m_rowCache.find(key);
+    if (it == m_rowCache.end()) {
+        m_rowCache.insert(key, {QPixmap(), m_frame});
+        drawLine(painter, line, y, absoluteRow, selection, highlights);
+        return;
+    }
+    it->usedAt = m_frame;
+    if (it->pixmap.isNull()) {
+        const QSize size(term.columns() * m_cellWidth, m_cellHeight);
+        it->pixmap = QPixmap((QSizeF(size) * ratio).toSize());
+        it->pixmap.setDevicePixelRatio(ratio);
+        it->pixmap.fill(fromRgb(term.modes().reverseVideo ? palette.foreground : palette.background));
+        QPainter row(&it->pixmap);
+        drawLine(row, line, 0, absoluteRow, selection, highlights);
+    }
+    painter.drawPixmap(QPointF(0, y), it->pixmap);
 }
 
 void TerminalWidget::pruneImageCache(const std::vector<const Terminal::Image*>& images) const {

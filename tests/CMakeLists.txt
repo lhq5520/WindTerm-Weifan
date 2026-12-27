@@ -65,3 +65,8 @@ endif()
 add_executable(wt_terminal_bench ${PROJECT_SOURCE_DIR}/tools/bench/TerminalBench.cpp)
 target_link_libraries(wt_terminal_bench PRIVATE wt::terminal)
 wt_configure_target(wt_terminal_bench)
+
+# Painting benchmark (QT_QPA_PLATFORM=offscreen wt_paint_bench), not a test either.
+add_executable(wt_paint_bench ${PROJECT_SOURCE_DIR}/tools/bench/PaintBench.cpp)
+target_link_libraries(wt_paint_bench PRIVATE wt_app)
+wt_configure_target(wt_paint_bench)
