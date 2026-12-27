@@ -80,6 +80,7 @@ TelnetBackend::Options TelnetBackend::fromProfile(const wt::session::SessionProf
     }
     options.telnet.terminalTypes.emplace_back("VT100");
     options.telnet.crlf = t.crlf;
+    options.telnet.raw = t.raw;
     options.telnet.environment = t.environment;
     const bool hasUser = std::any_of(t.environment.begin(), t.environment.end(),
                                      [](const auto& entry) { return entry.first == "USER"; });
@@ -94,8 +95,9 @@ TelnetBackend::Options TelnetBackend::fromProfile(const wt::session::SessionProf
 }
 
 QString TelnetBackend::description() const {
-    QString text = QStringLiteral("telnet://%1").arg(QString::fromStdString(m_options.host));
-    if (m_options.port != 23) {
+    QString text = (m_options.telnet.raw ? QStringLiteral("tcp://%1") : QStringLiteral("telnet://%1"))
+                       .arg(QString::fromStdString(m_options.host));
+    if (m_options.port != 23 || m_options.telnet.raw) {
         text += QStringLiteral(":%1").arg(m_options.port);
     }
     return text;
@@ -213,6 +215,7 @@ void TelnetBackend::onConnected(wt::net::NativeSocket fd) {
     m_connectedSince.start();
     setState(State::Connected);
     queue(m_protocol->initialNegotiation());
+    Q_EMIT connected();
 }
 
 void TelnetBackend::onConnectFailed(const QString& error) {

@@ -852,3 +852,49 @@ WT_TEST(ssh_known_hosts_updates_are_safe) {
         WT_CHECK(platform::readFile(locked) == std::optional<std::string>("precious\n"));
     }
 }
+
+WT_TEST(ssh_shells_share_a_connection) {
+    auto* sshd = server();
+    if (!sshd) {
+        return;
+    }
+    ScriptedUi ui;
+    std::string error;
+    auto connection = connectLogged(baseOptions(*sshd), ui, &error);
+    WT_REQUIRE(connection != nullptr);
+    std::weak_ptr<ssh::SshConnection> alive = connection;
+    ssh::ShellOptions shellOptions;
+    shellOptions.command = "/bin/sh";
+    ShellSink first;
+    auto one = ssh::SshShell::start(connection, shellOptions, first.callbacks(), &error);
+    connection.reset();
+    WT_REQUIRE(one != nullptr);
+    ShellSink second;
+    auto two = ssh::SshShell::share(*one, shellOptions, second.callbacks(), &error);
+    WT_REQUIRE(two != nullptr);
+
+    // A command without a terminal: its output arrives unchanged.
+    ssh::ShellOptions commandOptions;
+    commandOptions.pty = false;
+    commandOptions.command = "printf 'a\\nb'; echo noise >&2; exit 3";
+    ShellSink command;
+    auto three = ssh::SshShell::share(*one, commandOptions, command.callbacks(), &error);
+    WT_REQUIRE(three != nullptr);
+    WT_REQUIRE(command.waitClosed(10s));
+    WT_CHECK_EQ(command.exitStatus, 3);
+    WT_CHECK(command.waitFor("a\nb"));
+
+    one->write("echo one-$((1+1))\n");
+    two->write("echo two-$((1+1))\n");
+    WT_CHECK(first.waitFor("one-2"));
+    WT_CHECK(second.waitFor("two-2"));
+
+    // The connection outlives the shell that opened it.
+    one.reset();
+    two->write("echo still-$((1+1))\n");
+    WT_CHECK(second.waitFor("still-2"));
+    WT_CHECK(!alive.expired());
+    three.reset();
+    two.reset();
+    WT_CHECK(alive.expired());
+}

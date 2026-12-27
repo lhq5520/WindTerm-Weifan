@@ -80,6 +80,7 @@ bool PtyBackend::start(int rows, int columns, QString* error) {
     m_finished = false;
     m_outputClosed = false;
     m_exitCode.reset();
+    Q_EMIT connected();
 
 #ifdef Q_OS_WIN
     m_eventNotifier = new QWinEventNotifier(reinterpret_cast<Qt::HANDLE>(m_pty->nativeHandle()), this);

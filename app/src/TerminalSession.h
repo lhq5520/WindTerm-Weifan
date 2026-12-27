@@ -10,6 +10,7 @@
 #include <QPointer>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 #include <memory>
 #include <optional>
@@ -50,6 +51,9 @@ public:
     // Input typed or pasted by the user (as opposed to terminal replies): also announced through
     // inputSent() for input broadcasting.
     void sendInput(std::string_view bytes);
+
+    // Typed each time the backend connects, once the other side has shown something.
+    void setLoginInput(const QByteArray& bytes) { m_loginInput = bytes; }
 
     // Session log (see wt::session::SessionLogger).
     bool startLog(const QString& path, wt::session::LogFormat format, bool timestamps, QString* error = nullptr);
@@ -97,4 +101,7 @@ private:
     bool m_finished = false;
     int m_cellPixelWidth = 0;
     int m_cellPixelHeight = 0;
+    QByteArray m_loginInput;
+    QTimer m_loginTimer; // running: the login input is due
+    bool m_loginPending = false;
 };

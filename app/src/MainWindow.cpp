@@ -1,6 +1,8 @@
 #include "MainWindow.h"
 
 #include "AppContext.h"
+#include "ExternalLauncher.h"
+#include "ImportDialog.h"
 #include "LockScreen.h"
 #include "QuickBar.h"
 #include "SerialBackend.h"
@@ -39,6 +41,12 @@
 using wt::session::Action;
 
 namespace {
+
+wt::session::SessionProfile profileOf(wt::session::SessionKind kind) {
+    wt::session::SessionProfile profile;
+    profile.kind = kind;
+    return profile;
+}
 
 bool isHeadless() {
     const QString platform = QGuiApplication::platformName();
@@ -440,7 +448,16 @@ bool MainWindow::startPaneProfile(TerminalPane* pane, const wt::session::Session
                             .arg(QString::fromStdString(profile.name), QString::fromStdString(problems.front()));
         return false;
     }
-    if (profile.kind == wt::session::SessionKind::Local) {
+    const bool external = profile.kind == wt::session::SessionKind::External;
+    if (external && profile.external.protocol != wt::session::ExternalProtocol::Mosh) {
+        pane->startProfile(profile); // for the title only
+        if (!ExternalLauncher::launch(profile.external, &m_errorString)) {
+            return false;
+        }
+        pane->session()->showNotice(tr("[Opened %1]").arg(QString::fromStdString(profile.target())));
+        return true;
+    }
+    if (profile.kind == wt::session::SessionKind::Local || external) {
         if (!pane->startProfile(profile)) {
             m_errorString = pane->errorString();
             return false;
@@ -482,6 +499,16 @@ bool MainWindow::startPaneProfile(TerminalPane* pane, const wt::session::Session
             syncFileBrowser();
         }
     });
+    if (profile.ssh.shareConnection && !profile.ssh.forwardX11) {
+        for (TerminalPane* other : allPanes()) {
+            const auto* open = qobject_cast<SshBackend*>(other->session()->backend());
+            if (open && other != pane && open->state() == SshBackend::State::Connected && other->profile() &&
+                other->profile()->id == profile.id && other->profile()->ssh == profile.ssh) {
+                backend->shareConnection(*open);
+                break;
+            }
+        }
+    }
     if (!pane->session()->start(std::move(backend))) {
         m_errorString = pane->session()->errorString();
         return false;
@@ -510,6 +537,16 @@ TerminalPane* MainWindow::newTab() {
 }
 
 TerminalPane* MainWindow::openProfile(const wt::session::SessionProfile& profile) {
+    if (profile.kind == wt::session::SessionKind::External &&
+        profile.external.protocol != wt::session::ExternalProtocol::Mosh) {
+        // A window of its own: nothing to show in a tab.
+        const auto problems = m_context->sessions().validate(profile);
+        QString error = problems.empty() ? QString() : QString::fromStdString(problems.front());
+        if (!problems.empty() || !ExternalLauncher::launch(profile.external, &error)) {
+            reportError(error);
+        }
+        return nullptr;
+    }
     TerminalPane* pane = createPane();
     addTab(pane);
     if (!startPaneProfile(pane, profile)) {
@@ -780,8 +817,15 @@ void MainWindow::triggerAction(Action id) {
         }
         break;
     case Action::NewSshSession: newSshSession(); break;
-    case Action::NewTelnetSession: newSession(wt::session::SessionKind::Telnet); break;
-    case Action::NewSerialSession: newSession(wt::session::SessionKind::Serial); break;
+    case Action::NewTelnetSession: newSession(profileOf(wt::session::SessionKind::Telnet)); break;
+    case Action::NewSerialSession: newSession(profileOf(wt::session::SessionKind::Serial)); break;
+    case Action::NewTcpSession: {
+        auto profile = profileOf(wt::session::SessionKind::Telnet);
+        profile.telnet.raw = true;
+        newSession(profile);
+        break;
+    }
+    case Action::ImportSessions: importSessions(); break;
     case Action::SendBreak: sendBreak(); break;
     case Action::PortForwarding: showPortForwarding(); break;
     case Action::ToggleSessionLog: setSessionLogging(action(id)->isChecked()); break;
@@ -818,8 +862,6 @@ void MainWindow::triggerAction(Action id) {
     case Action::FreeType:
         updateSettings([&](wt::session::Settings& s) { s.window.freeType = action(id)->isChecked(); });
         break;
-    case Action::NewTcpSession:
-    case Action::ImportSessions:
     case Action::SendFile:
     case Action::ReceiveFile:
     case Action::LocalFiles:
@@ -834,8 +876,11 @@ void MainWindow::createMenus() {
     file->addAction(action(Action::NewTab));
     file->addAction(action(Action::NewSshSession));
     file->addAction(action(Action::NewTelnetSession));
+    file->addAction(action(Action::NewTcpSession));
     file->addAction(action(Action::NewSerialSession));
+    file->addSeparator();
     file->addAction(action(Action::SessionManager));
+    file->addAction(action(Action::ImportSessions));
     file->addSeparator();
     file->addAction(action(Action::ClosePane));
     file->addAction(action(Action::CloseTab));
@@ -1036,7 +1081,7 @@ void MainWindow::showSessionManager() {
 }
 
 void MainWindow::newSshSession() {
-    newSession(wt::session::SessionKind::Ssh);
+    newSession(profileOf(wt::session::SessionKind::Ssh));
 }
 
 void MainWindow::sendBreak() {
@@ -1068,11 +1113,28 @@ void MainWindow::showPortForwarding() {
 #endif
 }
 
-void MainWindow::newSession(wt::session::SessionKind kind) {
-    wt::session::SessionProfile profile;
-    profile.kind = kind;
+void MainWindow::importSessions() {
+    ImportDialog dialog(m_context, this);
+    dialog.scan(QDir::homePath());
+    dialog.exec();
+}
+
+void MainWindow::openStartSessions() {
+    const auto profiles = m_context->sessions().profiles(); // a copy: opening may change the list
+    for (const auto& profile : profiles) {
+        const auto panes = allPanes();
+        const bool open = std::any_of(panes.begin(), panes.end(), [&](const TerminalPane* pane) {
+            return pane->profile() && pane->profile()->id == profile.id;
+        });
+        if (profile.openOnStart && !open) {
+            openProfile(profile);
+        }
+    }
+}
+
+void MainWindow::newSession(const wt::session::SessionProfile& profile) {
     SessionEditDialog dialog(m_context, profile, this);
-    dialog.setWindowTitle(SessionEditDialog::titleForNew(kind));
+    dialog.setWindowTitle(SessionEditDialog::titleForNew(profile));
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }

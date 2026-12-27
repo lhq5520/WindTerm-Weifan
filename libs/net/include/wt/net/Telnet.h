@@ -66,6 +66,8 @@ struct TelnetConfig {
     bool requestBinary = false;
     // Enter (CR) is sent as CR LF ("Telnet new line") when not in binary mode; otherwise CR NUL.
     bool crlf = true;
+    // No Telnet at all: a plain TCP connection. Enter is sent as CR LF or (crlf off) LF.
+    bool raw = false;
 };
 
 enum class TelnetCommand { Break, InterruptProcess, AbortOutput, AreYouThere, EraseCharacter, EraseLine, GoAhead, Nop,

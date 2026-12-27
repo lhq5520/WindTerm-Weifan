@@ -1,6 +1,7 @@
 #include "TerminalPane.h"
 
 #include "AppContext.h"
+#include "ExternalLauncher.h"
 #include "PtyBackend.h"
 #include "SearchBar.h"
 #include "TerminalWidget.h"
@@ -66,6 +67,7 @@ QString TerminalPane::hostName() const {
     case wt::session::SessionKind::Telnet: return QString::fromStdString(m_profile->telnet.host);
     case wt::session::SessionKind::Serial:
         return QFileInfo(QString::fromStdString(m_profile->serial.line.device)).fileName();
+    case wt::session::SessionKind::External: return QString::fromStdString(m_profile->external.host);
     case wt::session::SessionKind::Local: break;
     }
     return QStringLiteral("local");
@@ -128,6 +130,13 @@ bool TerminalPane::startLocal(const TerminalSession::Options& options) {
 
 bool TerminalPane::startProfile(const wt::session::SessionProfile& profile) {
     m_profile = profile;
+    QByteArray login = QByteArray::fromStdString(profile.loginCommands);
+    login.replace("\r\n", "\n");
+    login.replace('\n', '\r');
+    if (!login.isEmpty() && !login.endsWith('\r')) {
+        login += '\r';
+    }
+    m_session->setLoginInput(login);
     applySettings(); // the profile may override the theme
     if (profile.kind == wt::session::SessionKind::Local) {
         TerminalSession::Options options;
@@ -143,6 +152,18 @@ bool TerminalPane::startProfile(const wt::session::SessionProfile& profile) {
             options.environment.append({QString::fromStdString(name), QString::fromStdString(value)});
         }
         const bool ok = startLocal(options);
+        m_fallbackTitle = QString::fromStdString(profile.name);
+        return ok;
+    }
+    if (profile.kind == wt::session::SessionKind::External &&
+        profile.external.protocol == wt::session::ExternalProtocol::Mosh) {
+        const auto command = ExternalLauncher::commandFor(profile.external);
+        TerminalSession::Options options;
+        options.program = command.program;
+        options.arguments = command.arguments;
+        options.workingDirectory = QDir::homePath();
+        const bool ok = command.missing.isEmpty() && startLocal(options);
+        m_launchError = command.missing;
         m_fallbackTitle = QString::fromStdString(profile.name);
         return ok;
     }

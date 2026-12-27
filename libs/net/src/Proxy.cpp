@@ -160,6 +160,14 @@ core::Status connectThrough(const ProxyConfig& proxy, const std::string& targetH
         }
         return status;
     }
+    if (proxy.type == ProxyType::Command) {
+        const auto status =
+            startProxyCommand(expandProxyCommand(proxy.command, targetHost, targetPort, proxy.username), out);
+        if (status && onConnected) {
+            onConnected(out.native());
+        }
+        return status;
+    }
     Socket socket;
     if (auto status = connectTcp(proxy.host, proxy.port, timeout, socket, cancel); !status) {
         return core::Status::error("proxy " + proxy.host + ":" + std::to_string(proxy.port) + ": " + status.message(),

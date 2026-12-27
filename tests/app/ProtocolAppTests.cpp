@@ -1,6 +1,8 @@
 // GUI integration tests for Telnet and serial sessions: a scripted in-process Telnet server and,
 // on POSIX, pseudo-terminals standing in for serial devices.
 
+#include "ExternalLauncher.h"
+#include "ImportDialog.h"
 #include "AppContext.h"
 #include "MainWindow.h"
 #include "SerialBackend.h"
@@ -12,6 +14,7 @@
 #include "wt/net/Socket.h"
 #include "wt/net/Telnet.h"
 
+#include <QTreeWidget>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QSignalSpy>
@@ -390,6 +393,38 @@ private Q_SLOTS:
         // Splitting a Telnet pane opens a second connection.
         window.splitActive(Qt::Horizontal);
         QTRY_COMPARE_WITH_TIMEOUT(server.connections(), 2, 10000);
+    }
+
+    void importedSessionsBringTheirJumpHosts() {
+        AppContext* context = AppContext::createEphemeral(this);
+        ImportDialog dialog(context);
+        dialog.addResult(QStringLiteral("config"),
+                         wt::session::importSshConfig("Host inner\n ProxyJump gate\nHost gate\nHost other\n"));
+        QCOMPARE(dialog.list()->topLevelItemCount(), 3);
+        dialog.list()->topLevelItem(1)->setCheckState(0, Qt::Unchecked); // needed by "inner" all the same
+        dialog.list()->topLevelItem(2)->setCheckState(0, Qt::Unchecked);
+        QCOMPARE(dialog.importChecked(), 2);
+        QCOMPARE(context->sessions().profiles().size(), std::size_t(2));
+        for (const auto& profile : context->sessions().profiles()) {
+            QVERIFY(context->sessions().validate(profile).empty());
+        }
+        // A second import does not suggest what is there already.
+        ImportDialog again(context);
+        again.addResult(QStringLiteral("config"), wt::session::importSshConfig("Host gate\nHost other\n"));
+        QCOMPARE(again.list()->topLevelItem(0)->checkState(0), Qt::Unchecked);
+        QCOMPARE(again.list()->topLevelItem(1)->checkState(0), Qt::Checked);
+    }
+
+    void externalSessionsBuildSafeCommands() {
+        wt::session::ExternalSettings settings;
+        settings.protocol = wt::session::ExternalProtocol::Rdp;
+        settings.host = "pc";
+        settings.username = "a&b";
+        const auto command = ExternalLauncher::commandFor(settings);
+        QVERIFY(command.arguments.join(QLatin1Char(' ')).contains(QStringLiteral("pc:3389")));
+#ifdef Q_OS_MACOS
+        QVERIFY(command.arguments.last().endsWith(QStringLiteral("a%26b")));
+#endif
     }
 
     void sessionDialogEditsTelnetAndSerialProfiles() {

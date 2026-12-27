@@ -36,7 +36,7 @@ public:
     // Repopulates the serial device list (keeps the current text).
     void refreshSerialPorts();
     // "New SSH Session", "New Serial Session", ...
-    static QString titleForNew(wt::session::SessionKind kind);
+    static QString titleForNew(const wt::session::SessionProfile& profile);
 
 private:
     QWidget* createGeneralPage();
@@ -45,6 +45,8 @@ private:
     QWidget* createLocalPage();
     QWidget* createTelnetPage();
     QWidget* createSerialPage();
+    QWidget* createExternalPage();
+    QWidget* createLoginPage();
     QWidget* createForwardingPage();
     void reloadForwards();
     void editForward(int index); // -1: add a new one
@@ -82,6 +84,16 @@ private:
     QComboBox* m_telnetEcho = nullptr;
     QCheckBox* m_telnetCrlf = nullptr;
     QSpinBox* m_telnetTimeout = nullptr;
+    QCheckBox* m_telnetRaw = nullptr;
+    // external
+    QComboBox* m_externalProtocol = nullptr;
+    QLineEdit* m_externalHost = nullptr;
+    QSpinBox* m_externalPort = nullptr;
+    QLineEdit* m_externalUser = nullptr;
+    // after connecting
+    QPlainTextEdit* m_loginCommands = nullptr;
+    QCheckBox* m_openOnStart = nullptr;
+    QCheckBox* m_shareConnection = nullptr;
     // serial
     QComboBox* m_serialDevice = nullptr;
     QComboBox* m_baudRate = nullptr;
@@ -103,6 +115,7 @@ private:
     QLineEdit* m_proxyHost = nullptr;
     QSpinBox* m_proxyPort = nullptr;
     QLineEdit* m_proxyUser = nullptr;
+    QLineEdit* m_proxyCommand = nullptr;
     QComboBox* m_jump = nullptr;
     QCheckBox* m_reconnect = nullptr;
     QSpinBox* m_reconnectAttempts = nullptr;
@@ -128,6 +141,7 @@ Q_SIGNALS:
 private:
     void reload();
     void createSession(wt::session::SessionKind kind);
+    void importSessions();
     void editSelected();
     void duplicateSelected();
     void deleteSelected();

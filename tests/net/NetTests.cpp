@@ -165,3 +165,17 @@ WT_TEST(net_socket_pair_and_drop) {
     echo.dropAll();
     WT_CHECK(!echoRoundTrip(client, "y"));
 }
+
+WT_TEST(net_proxy_command) {
+    WT_CHECK_EQ(net::expandProxyCommand("nc %h %p # 100%% %x", "h", 22, "u").find("%p"), std::string::npos);
+    const std::string hostile = net::expandProxyCommand("echo %h", "a;b", 22, "u");
+    WT_CHECK(hostile != "echo a;b"); // quoted
+#ifndef _WIN32
+    net::ProxyConfig proxy;
+    proxy.type = net::ProxyType::Command;
+    proxy.command = "cat"; // an echo server
+    net::Socket socket;
+    WT_REQUIRE(net::connectThrough(proxy, "ignored", 1, 2000ms, socket).isOk());
+    WT_CHECK(echoRoundTrip(socket, "through a command"));
+#endif
+}

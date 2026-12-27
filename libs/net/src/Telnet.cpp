@@ -81,6 +81,9 @@ bool TelnetProtocol::acceptRemote(std::uint8_t option) const {
 
 std::string TelnetProtocol::initialNegotiation() {
     std::string out;
+    if (m_config.raw) {
+        return out;
+    }
     requestLocal(kOptNaws, true, out);
     requestLocal(kOptTerminalType, true, out);
     requestLocal(kOptTerminalSpeed, true, out);
@@ -380,6 +383,9 @@ void TelnetProtocol::onSubnegotiation(std::string& reply) {
 }
 
 std::string TelnetProtocol::receive(std::string_view bytes, std::string& reply) {
+    if (m_config.raw) {
+        return std::string(bytes);
+    }
     constexpr std::size_t kMaxSubnegotiation = 8192;
     std::string data;
     data.reserve(bytes.size());
@@ -475,7 +481,12 @@ std::string TelnetProtocol::encode(std::string_view input) const {
     out.reserve(input.size() + 4);
     for (std::size_t i = 0; i < input.size(); ++i) {
         const char c = input[i];
-        if (static_cast<std::uint8_t>(c) == kIac) {
+        if (m_config.raw) {
+            out += c == '\r' ? (m_config.crlf ? "\r\n" : "\n") : std::string(1, c);
+            if (c == '\r' && i + 1 < input.size() && input[i + 1] == '\n') {
+                ++i;
+            }
+        } else if (static_cast<std::uint8_t>(c) == kIac) {
             out += c;
             out += c;
         } else if (c == '\r' && !binary) {

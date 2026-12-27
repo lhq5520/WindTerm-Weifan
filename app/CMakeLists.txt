@@ -12,8 +12,12 @@ add_library(wt_app STATIC
     src/CommandPalette.h
     src/CommandSender.cpp
     src/CommandSender.h
+    src/ExternalLauncher.cpp
+    src/ExternalLauncher.h
     src/ForwardEditDialog.cpp
     src/ForwardEditDialog.h
+    src/ImportDialog.cpp
+    src/ImportDialog.h
     src/LockScreen.cpp
     src/LockScreen.h
     src/MainWindow.cpp

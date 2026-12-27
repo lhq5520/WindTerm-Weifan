@@ -20,7 +20,10 @@ struct EnumName {
 constexpr EnumName<SessionKind> kKinds[] = {{SessionKind::Local, "local"},
                                             {SessionKind::Ssh, "ssh"},
                                             {SessionKind::Telnet, "telnet"},
-                                            {SessionKind::Serial, "serial"}};
+                                            {SessionKind::Serial, "serial"},
+                                            {SessionKind::External, "external"}};
+constexpr EnumName<ExternalProtocol> kExternalProtocols[] = {
+    {ExternalProtocol::Mosh, "mosh"}, {ExternalProtocol::Rdp, "rdp"}, {ExternalProtocol::Vnc, "vnc"}};
 constexpr EnumName<AuthMethod> kAuthMethods[] = {{AuthMethod::Auto, "auto"},
                                                  {AuthMethod::Password, "password"},
                                                  {AuthMethod::PublicKey, "publickey"},
@@ -29,7 +32,8 @@ constexpr EnumName<AuthMethod> kAuthMethods[] = {{AuthMethod::Auto, "auto"},
 constexpr EnumName<ProxyKind> kProxyKinds[] = {{ProxyKind::None, "none"},
                                                {ProxyKind::Socks5, "socks5"},
                                                {ProxyKind::HttpConnect, "http"},
-                                               {ProxyKind::JumpHost, "jump"}};
+                                               {ProxyKind::JumpHost, "jump"},
+                                               {ProxyKind::Command, "command"}};
 
 constexpr EnumName<EchoMode> kEchoModes[] = {{EchoMode::Auto, "auto"}, {EchoMode::On, "on"}, {EchoMode::Off, "off"}};
 constexpr EnumName<ForwardKind> kForwardKinds[] = {
@@ -118,6 +122,7 @@ core::Json proxyToJson(const ProxySettings& proxy) {
     p["username"] = proxy.username;
     p["credentialId"] = proxy.credentialId;
     p["jumpProfileId"] = proxy.jumpProfileId;
+    p["command"] = proxy.command;
     return p;
 }
 
@@ -132,6 +137,7 @@ bool proxyFromJson(const core::Json& proxy, ProxySettings& out) {
     out.username = proxy["username"].toString();
     out.credentialId = proxy["credentialId"].toString();
     out.jumpProfileId = proxy["jumpProfileId"].toString();
+    out.command = proxy["command"].toString();
     return true;
 }
 
@@ -170,8 +176,15 @@ std::string SessionProfile::target() const {
     switch (kind) {
     case SessionKind::Local: return local.program.empty() ? std::string("(login shell)") : local.program;
     case SessionKind::Telnet:
+        if (telnet.raw) {
+            return "tcp://" + telnet.host + ":" + std::to_string(telnet.port);
+        }
         return "telnet://" + telnet.host + (telnet.port != 23 ? ":" + std::to_string(telnet.port) : std::string());
     case SessionKind::Serial: return serial.line.device + " (" + platform::describeSerialConfig(serial.line) + ")";
+    case SessionKind::External:
+        return std::string(toName(kExternalProtocols, external.protocol)) + "://" +
+               (external.username.empty() ? std::string() : external.username + "@") + external.host +
+               (external.port != 0 ? ":" + std::to_string(external.port) : std::string());
     case SessionKind::Ssh: break;
     }
     std::string text = ssh.username.empty() ? ssh.host : ssh.username + "@" + ssh.host;
@@ -189,6 +202,8 @@ core::Json SessionProfile::toJson() const {
     json["kind"] = toName(kKinds, kind);
     json["theme"] = theme;
     json["notes"] = notes;
+    json["loginCommands"] = loginCommands;
+    json["openOnStart"] = openOnStart;
     if (kind == SessionKind::Local) {
         core::Json& l = json["local"];
         l["program"] = local.program;
@@ -203,6 +218,7 @@ core::Json SessionProfile::toJson() const {
         t["terminalType"] = telnet.terminalType;
         t["localEcho"] = toName(kEchoModes, telnet.localEcho);
         t["crlf"] = telnet.crlf;
+        t["raw"] = telnet.raw;
         t["connectTimeoutSeconds"] = telnet.connectTimeoutSeconds;
         t["environment"] = envToJson(telnet.environment);
         t["proxy"] = proxyToJson(telnet.proxy);
@@ -218,6 +234,12 @@ core::Json SessionProfile::toJson() const {
         c["localEcho"] = toName(kEchoModes, serial.localEcho);
         c["newline"] = toName(kNewlineModes, serial.newline);
         c["reconnect"] = reconnectToJson(serial.reconnect);
+    } else if (kind == SessionKind::External) {
+        core::Json& e = json["external"];
+        e["protocol"] = toName(kExternalProtocols, external.protocol);
+        e["host"] = external.host;
+        e["port"] = external.port;
+        e["username"] = external.username;
     } else {
         core::Json& s = json["ssh"];
         s["host"] = ssh.host;
@@ -249,6 +271,7 @@ core::Json SessionProfile::toJson() const {
         s["forwardAgent"] = ssh.forwardAgent;
         s["forwardX11"] = ssh.forwardX11;
         s["x11Display"] = ssh.x11Display;
+        s["shareConnection"] = ssh.shareConnection;
     }
     return json;
 }
@@ -269,6 +292,8 @@ std::optional<SessionProfile> SessionProfile::fromJson(const core::Json& json, s
     p.group = json["group"].toString();
     p.theme = json["theme"].toString();
     p.notes = json["notes"].toString();
+    p.loginCommands = json["loginCommands"].toString();
+    p.openOnStart = json["openOnStart"].toBool(false);
     const auto kind = fromName(kKinds, json["kind"], SessionKind::Local);
     if (!kind) {
         return fail("session \"" + p.name + "\": unknown kind");
@@ -321,6 +346,7 @@ std::optional<SessionProfile> SessionProfile::fromJson(const core::Json& json, s
     p.ssh.forwardAgent = s["forwardAgent"].toBool(false);
     p.ssh.forwardX11 = s["forwardX11"].toBool(false);
     p.ssh.x11Display = s["x11Display"].toString();
+    p.ssh.shareConnection = s["shareConnection"].toBool(true);
 
     const core::Json& t = json["telnet"];
     p.telnet.host = t["host"].toString();
@@ -332,6 +358,7 @@ std::optional<SessionProfile> SessionProfile::fromJson(const core::Json& json, s
     }
     p.telnet.localEcho = *telnetEcho;
     p.telnet.crlf = t["crlf"].toBool(true);
+    p.telnet.raw = t["raw"].toBool(false);
     p.telnet.connectTimeoutSeconds = intFrom(t["connectTimeoutSeconds"], 15, 1, 600);
     p.telnet.environment = envFromJson(t["environment"]);
     if (!proxyFromJson(t["proxy"], p.telnet.proxy)) {
@@ -357,6 +384,16 @@ std::optional<SessionProfile> SessionProfile::fromJson(const core::Json& json, s
     p.serial.localEcho = *serialEcho;
     p.serial.newline = *newline;
     p.serial.reconnect = reconnectFromJson(c["reconnect"], SerialSettings{}.reconnect);
+
+    const core::Json& e = json["external"];
+    const auto protocol = fromName(kExternalProtocols, e["protocol"], ExternalProtocol::Mosh);
+    if (!protocol) {
+        return fail("session \"" + p.name + "\": unknown protocol");
+    }
+    p.external.protocol = *protocol;
+    p.external.host = e["host"].toString();
+    p.external.port = portFrom(e["port"], 0);
+    p.external.username = e["username"].toString();
     return p;
 }
 
@@ -462,6 +499,9 @@ std::vector<std::string> SessionStore::validate(const SessionProfile& profile) c
             (proxy.host.empty() || proxy.port == 0)) {
             problems.emplace_back("proxy host and port are required");
         }
+        if (proxy.kind == ProxyKind::Command && proxy.command.empty()) {
+            problems.emplace_back("the proxy command is empty");
+        }
         if (proxy.kind == ProxyKind::JumpHost) {
             std::vector<const SessionProfile*> chain;
             if (const auto status = jumpChain(profile, chain); !status) {
@@ -480,12 +520,20 @@ std::vector<std::string> SessionStore::validate(const SessionProfile& profile) c
             (proxy.host.empty() || proxy.port == 0)) {
             problems.emplace_back("proxy host and port are required");
         }
-        if (proxy.kind == ProxyKind::JumpHost) {
+        if (proxy.kind == ProxyKind::JumpHost || proxy.kind == ProxyKind::Command) {
             problems.emplace_back("Telnet sessions cannot use a jump host (use a SOCKS5 or HTTP proxy)");
         }
     } else if (profile.kind == SessionKind::Serial) {
         for (auto& problem : platform::validateSerialConfig(profile.serial.line)) {
             problems.push_back(std::move(problem));
+        }
+    } else if (profile.kind == SessionKind::External) {
+        // These end up in the arguments of another program.
+        if (profile.external.host.empty() || profile.external.host.front() == '-') {
+            problems.emplace_back("host is empty");
+        }
+        if (profile.external.username.starts_with('-')) {
+            problems.emplace_back("the user name is not valid");
         }
     }
     return problems;

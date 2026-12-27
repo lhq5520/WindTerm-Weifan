@@ -9,6 +9,10 @@
 
 namespace {
 
+// Login input waits for a pause in the output, or this long when nothing arrives at all.
+constexpr int kLoginPauseMs = 250;
+constexpr int kLoginSilenceMs = 3000;
+
 // PNG images of the kitty graphics protocol, decoded with Qt (the terminal model has no image
 // libraries). The model checked the size in the header already.
 std::optional<wt::terminal::Bitmap> decodePng(std::string_view data) {
@@ -38,6 +42,13 @@ TerminalSession::TerminalSession(QObject* parent) : QObject(parent), m_terminal(
     m_terminal.setBellHandler([this] { Q_EMIT bell(); });
     m_terminal.setClipboardHandler([this](char target, const std::string& text) {
         Q_EMIT clipboardWriteRequested(target, QString::fromStdString(text));
+    });
+    m_loginTimer.setSingleShot(true);
+    connect(&m_loginTimer, &QTimer::timeout, this, [this] {
+        if (m_loginPending) {
+            m_loginPending = false;
+            sendBytes({m_loginInput.constData(), static_cast<std::size_t>(m_loginInput.size())});
+        }
     });
     connect(&m_triggers, &TriggerRunner::sendRequested, this,
             [this](const QByteArray& bytes) { sendBytes(std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size()))); });
@@ -71,6 +82,12 @@ bool TerminalSession::start(std::unique_ptr<SessionBackend> backend, int rows, i
     SessionBackend* raw = backend.release();
     connect(raw, &SessionBackend::dataReceived, this, &TerminalSession::onData);
     connect(raw, &SessionBackend::finished, this, &TerminalSession::onFinished);
+    connect(raw, &SessionBackend::connected, this, [this] {
+        m_loginPending = !m_loginInput.isEmpty();
+        if (m_loginPending) {
+            m_loginTimer.start(kLoginSilenceMs);
+        }
+    });
     connect(raw, &SessionBackend::notice, this, &TerminalSession::showNotice);
     m_backend = raw;
     m_finished = false;
@@ -87,6 +104,9 @@ bool TerminalSession::start(std::unique_ptr<SessionBackend> backend, int rows, i
 
 void TerminalSession::onData(const QByteArray& bytes) {
     const std::string_view data(bytes.constData(), static_cast<std::size_t>(bytes.size()));
+    if (m_loginPending) { // wait until the greeting and the prompt are complete
+        m_loginTimer.start(kLoginPauseMs);
+    }
     m_terminal.feed(data);
     m_log.write(data);
     m_triggers.feed(data);

@@ -12,9 +12,11 @@
 
 namespace wt::session {
 
-enum class SessionKind { Local, Ssh, Telnet, Serial };
+enum class SessionKind { Local, Ssh, Telnet, Serial, External };
+// Protocols another program speaks: Mosh runs in the terminal, remote desktops in their own window.
+enum class ExternalProtocol { Mosh, Rdp, Vnc };
 enum class AuthMethod { Auto, Password, PublicKey, Agent, KeyboardInteractive };
-enum class ProxyKind { None, Socks5, HttpConnect, JumpHost };
+enum class ProxyKind { None, Socks5, HttpConnect, JumpHost, Command };
 // Local echo of typed characters: Auto follows the Telnet ECHO option.
 enum class EchoMode { Auto, On, Off };
 // What the Enter key (CR) is sent as on a serial line.
@@ -27,6 +29,7 @@ struct ProxySettings {
     std::string username;
     std::string credentialId;  // vault entry with the proxy password
     std::string jumpProfileId; // JumpHost: SSH profile used as the bastion
+    std::string command;       // Command: OpenSSH's ProxyCommand (%h, %p, %r)
 
     friend bool operator==(const ProxySettings&, const ProxySettings&) = default;
 };
@@ -85,6 +88,7 @@ struct SshSettings {
     bool forwardAgent = false; // lets the server use the local SSH agent (only for trusted hosts)
     bool forwardX11 = false;
     std::string x11Display; // empty: $DISPLAY
+    bool shareConnection = true; // more panes of this session use the connection that is open
 
     friend bool operator==(const SshSettings&, const SshSettings&) = default;
 };
@@ -94,6 +98,7 @@ struct TelnetSettings {
     std::uint16_t port = 23;
     std::string terminalType; // empty: xterm-256color
     EchoMode localEcho = EchoMode::Auto;
+    bool raw = false; // plain TCP without the Telnet protocol
     bool crlf = true; // Enter is sent as CR LF (Telnet new line) instead of CR NUL
     int connectTimeoutSeconds = 15;
     std::vector<std::pair<std::string, std::string>> environment; // NEW-ENVIRON (USER, LANG, ...)
@@ -113,6 +118,15 @@ struct SerialSettings {
     friend bool operator==(const SerialSettings&, const SerialSettings&) = default;
 };
 
+struct ExternalSettings {
+    ExternalProtocol protocol = ExternalProtocol::Mosh;
+    std::string host;
+    std::uint16_t port = 0; // 0: the protocol's default
+    std::string username;
+
+    friend bool operator==(const ExternalSettings&, const ExternalSettings&) = default;
+};
+
 struct SessionProfile {
     std::string id;
     std::string name;
@@ -122,7 +136,10 @@ struct SessionProfile {
     SshSettings ssh;
     TelnetSettings telnet;
     SerialSettings serial;
+    ExternalSettings external;
     std::string theme; // empty: application theme
+    std::string loginCommands; // lines typed once the session shows its first output
+    bool openOnStart = false;  // opened together with the application
     std::string notes;
 
     // "user@host:port" for SSH, "telnet://host:port", "/dev/ttyUSB0 (115200 8N1)" or the program

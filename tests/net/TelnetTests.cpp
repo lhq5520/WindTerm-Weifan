@@ -247,3 +247,15 @@ WT_TEST(telnet_q_method_handles_crossed_requests) {
     protocol.receive(noise, reply);
     WT_CHECK(reply.size() <= noise.size());
 }
+
+WT_TEST(telnet_raw_mode_passes_everything_through) {
+    TelnetConfig config;
+    config.raw = true;
+    TelnetProtocol protocol(config);
+    WT_CHECK(protocol.initialNegotiation().empty());
+    std::string reply;
+    const std::string data = bytes({0xFF, 0xFD, 1, 0, 'a', 0xFF});
+    WT_CHECK_EQ(protocol.receive(data, reply), data);
+    WT_CHECK(reply.empty());
+    WT_CHECK_EQ(protocol.encode(bytes({0xFF, 'x', '\r'})), bytes({0xFF, 'x', '\r', '\n'}));
+}

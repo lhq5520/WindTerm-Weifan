@@ -28,7 +28,7 @@ public:
     bool startLocal(const TerminalSession::Options& options);
     // Starts a saved session (local or SSH).
     bool startProfile(const wt::session::SessionProfile& profile);
-    QString errorString() const { return m_session->errorString(); }
+    QString errorString() const { return m_launchError.isEmpty() ? m_session->errorString() : m_launchError; }
 
     // Saved session this pane was opened from (empty for ad-hoc local shells).
     const wt::session::SessionProfile* profile() const { return m_profile ? &*m_profile : nullptr; }
@@ -73,4 +73,5 @@ private:
     std::optional<wt::session::SessionProfile> m_profile;
     TerminalSession::Options m_localOptions; // how the local process was started
     QString m_fallbackTitle;
+    QString m_launchError; // a program the session needs is missing
 };

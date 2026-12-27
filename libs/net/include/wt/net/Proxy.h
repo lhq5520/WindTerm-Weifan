@@ -10,7 +10,7 @@
 
 namespace wt::net {
 
-enum class ProxyType { None, Socks5, HttpConnect };
+enum class ProxyType { None, Socks5, HttpConnect, Command };
 
 struct ProxyConfig {
     ProxyType type = ProxyType::None;
@@ -18,7 +18,16 @@ struct ProxyConfig {
     std::uint16_t port = 0;
     std::string username; // empty: no authentication
     std::string password;
+    // Command: a shell command whose standard input and output are the connection (OpenSSH's
+    // ProxyCommand). %h, %p, %r and %% are replaced. Not available on Windows.
+    std::string command = {};
 };
+
+// Fills in the %-tokens of a proxy command; host and user are quoted for the shell.
+std::string expandProxyCommand(const std::string& command, const std::string& host, std::uint16_t port,
+                               const std::string& user);
+// Starts `command` with one end of a socket pair as its standard input and output.
+core::Status startProxyCommand(const std::string& command, Socket& out);
 
 // Asks a SOCKS5 proxy (RFC 1928, username/password auth per RFC 1929) on `socket` to connect to
 // target:port. The proxy resolves the target name.

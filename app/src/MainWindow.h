@@ -51,6 +51,8 @@ public:
     wt::session::WindowState captureState() const;
     // Instead of start(): reopens the tabs of a saved window. False if there was nothing to open.
     bool restoreState(const wt::session::WindowState& state);
+    // Opens the saved sessions marked to open with the application (unless they are open already).
+    void openStartSessions();
 
     AppContext* context() const { return m_context; }
     QTabWidget* tabs() const { return m_tabs; }
@@ -77,7 +79,8 @@ public Q_SLOTS:
     void showSessionManager();
     void newSshSession();
     // Asks for a new session of `kind` (SSH, Telnet, serial, local) and opens it.
-    void newSession(wt::session::SessionKind kind);
+    void newSession(const wt::session::SessionProfile& profile);
+    void importSessions();
     void reconnectActive();
     // Telnet BREAK / serial break condition on the active pane.
     void sendBreak();

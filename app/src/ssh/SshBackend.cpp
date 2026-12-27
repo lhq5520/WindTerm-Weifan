@@ -64,6 +64,11 @@ bool hopFromProfile(const wt::session::SessionProfile& profile, AppContext* cont
             }
         }
         break;
+    case wt::session::ProxyKind::Command:
+        options.proxy.type = wt::net::ProxyType::Command;
+        options.proxy.command = ssh.proxy.command;
+        options.proxy.username = options.username; // %r
+        break;
     case wt::session::ProxyKind::None:
     case wt::session::ProxyKind::JumpHost: break;
     }
@@ -259,7 +264,8 @@ void SshBackend::startAttempt() {
     SshPlan plan = m_plan;
     QPointer<SshBackend> self(this);
     std::shared_ptr<SshPrompter> prompter = m_prompter;
-    m_worker = std::thread([attempt, plan = std::move(plan), self, prompter]() mutable {
+    std::shared_ptr<wt::ssh::SshShell> shared = std::exchange(m_shareWith, {}).lock(); // the first time only
+    m_worker = std::thread([attempt, plan = std::move(plan), self, prompter, shared = std::move(shared)]() mutable {
         GuiInteraction ui(prompter, &attempt->cancelled, [self, attempt](const QString& message) {
             if (message.startsWith(QLatin1String("warning")) || message.contains(QLatin1String("Permission denied")) ||
                 message.contains(QLatin1String("wrong passphrase"))) {
@@ -272,8 +278,7 @@ void SshBackend::startAttempt() {
         });
         std::string error;
         std::shared_ptr<wt::ssh::SshShell> shell;
-        auto connection = connectPlan(plan, ui, &error, &attempt->aborter);
-        if (connection && !attempt->cancelled) {
+        auto makeCallbacks = [self] {
             wt::ssh::SshShell::Callbacks callbacks;
             callbacks.onData = [self](std::string_view data) {
                 const QByteArray bytes(data.data(), static_cast<qsizetype>(data.size()));
@@ -300,8 +305,19 @@ void SshBackend::startAttempt() {
                     }
                 });
             };
-            auto started = wt::ssh::SshShell::start(connection, plan.shell, std::move(callbacks), &error);
-            shell = std::shared_ptr<wt::ssh::SshShell>(std::move(started));
+            return callbacks;
+        };
+        std::shared_ptr<wt::ssh::SshConnection> connection;
+        if (shared) {
+            shell = wt::ssh::SshShell::share(*shared, plan.shell, makeCallbacks(), &error);
+            shared.reset();
+        }
+        if (!shell) { // (servers may limit the number of shells per connection)
+            error.clear();
+            connection = connectPlan(plan, ui, &error, &attempt->aborter);
+        }
+        if (connection && !attempt->cancelled) {
+            shell = wt::ssh::SshShell::start(connection, plan.shell, makeCallbacks(), &error);
         }
         connection.reset();
         attempt->aborter.detach(); // setup is over; the socket may close (and be reused) any time now
@@ -358,6 +374,7 @@ void SshBackend::onAttemptDone(std::shared_ptr<wt::ssh::SshShell> shell, SshPlan
     m_autoReconnecting = false;
     m_connectedSince.start();
     setState(State::Connected);
+    Q_EMIT connected();
     // The shell may have ended before we adopted it (e.g. a remote command that exits at once);
     // its onClosed notification was ignored while connecting.
     if (m_shell->hasFinished()) {

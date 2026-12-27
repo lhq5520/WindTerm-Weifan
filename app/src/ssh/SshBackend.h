@@ -62,6 +62,11 @@ public:
     QString description() const override { return m_plan.description; }
 
     State state() const { return m_state; }
+    // Before start(): run on the connection of `other` instead of logging in again. Falls back to a
+    // connection of its own if that does not work.
+    void shareConnection(const SshBackend& other) { m_shareWith = other.m_shell; }
+    // The live shell (null while disconnected), for commands on the same connection.
+    std::shared_ptr<wt::ssh::SshShell> shell() const { return m_shell; }
     // The plan including the secrets that authenticated (for an SFTP connection to the same host).
     SshPlan currentPlan() const { return m_plan; }
     int reconnectAttempts() const { return m_backoff.attempts(); }
@@ -96,6 +101,7 @@ private:
     std::shared_ptr<Attempt> m_attempt;
     std::thread m_worker;
     std::shared_ptr<wt::ssh::SshShell> m_shell;
+    std::weak_ptr<wt::ssh::SshShell> m_shareWith;
     QTimer m_reconnectTimer;
     QElapsedTimer m_connectedSince;
     State m_state = State::Idle;

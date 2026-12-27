@@ -50,6 +50,7 @@ bool SerialBackend::start(int rows, int columns, QString* error) {
         return false;
     }
     Q_EMIT notice(tr("Connected to %1").arg(description()));
+    Q_EMIT connected();
     return true;
 }
 
@@ -211,6 +212,7 @@ void SerialBackend::tryReopen() {
     QString error;
     if (open(&error)) {
         Q_EMIT notice(tr("[Reconnected to %1]").arg(description()));
+        Q_EMIT connected();
         return;
     }
     if (const auto delay = m_backoff.next()) {
@@ -231,6 +233,7 @@ void SerialBackend::reconnect() {
     QString error;
     if (open(&error)) {
         Q_EMIT notice(tr("[Reconnected to %1]").arg(description()));
+        Q_EMIT connected();
     } else {
         m_finished = true;
         Q_EMIT notice(QStringLiteral("[%1]").arg(error));

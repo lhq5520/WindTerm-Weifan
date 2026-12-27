@@ -170,6 +170,28 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(screenContains(*pane->session(), QStringLiteral("again-2")), 10000);
     }
 
+    void furtherTabsShareTheConnectionAndLoginCommandsRun() {
+        auto w = window(makeContext());
+        SessionProfile p = profile(QStringLiteral("shared"));
+        p.ssh.remoteCommand = "/bin/sh";
+        p.loginCommands = "echo logged-$((2+3))";
+        TerminalPane* first = w->openProfile(p);
+        QTRY_VERIFY_WITH_TIMEOUT(isConnected(first), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(screenContains(*first->session(), QStringLiteral("logged-5")), 10000);
+        TerminalPane* second = w->openProfile(p);
+        QTRY_VERIFY_WITH_TIMEOUT(isConnected(second), 15000);
+        QCOMPARE(sshBackend(second)->shell()->connection(), sshBackend(first)->shell()->connection());
+        // Closing the first tab leaves the second one working.
+        w->closeTab(1);
+        second->session()->sendBytes("echo alive-$((1+1))\r");
+        QTRY_VERIFY_WITH_TIMEOUT(screenContains(*second->session(), QStringLiteral("alive-2")), 10000);
+        // Different settings get a connection of their own.
+        p.ssh.shareConnection = false;
+        TerminalPane* third = w->openProfile(p);
+        QTRY_VERIFY_WITH_TIMEOUT(isConnected(third), 15000);
+        QVERIFY(sshBackend(third)->shell()->connection() != sshBackend(second)->shell()->connection());
+    }
+
     void immediatelyExitingCommandFinishes() {
         // The remote command ends before the GUI adopts the shell: it must not look connected.
         auto w = window(makeContext());

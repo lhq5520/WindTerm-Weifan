@@ -33,6 +33,8 @@ Q_SIGNALS:
     void dataReceived(const QByteArray& bytes);
     // The process exited / the connection closed for good (exit code, -1 if unknown).
     void finished(int exitCode);
+    // The session is ready for input (again): the program runs, the connection stands.
+    void connected();
     // Informational text the session shows inline (connection progress, reconnect attempts).
     void notice(const QString& text);
 };

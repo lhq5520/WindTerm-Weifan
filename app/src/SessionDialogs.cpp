@@ -1,6 +1,7 @@
 #include "SessionDialogs.h"
 
 #include "AppContext.h"
+#include "ImportDialog.h"
 #include "ForwardEditDialog.h"
 
 #include <QCheckBox>
@@ -91,6 +92,7 @@ SessionEditDialog::SessionEditDialog(AppContext* context, const SessionProfile& 
     pages->addTab(createGeneralPage(), tr("General"));
     pages->addTab(createProxyPage(), tr("Proxy && Reconnect"));
     pages->addTab(createForwardingPage(), tr("Forwarding"));
+    pages->addTab(createLoginPage(), tr("After Connecting"));
     layout->addWidget(pages);
     if (profile.id.empty()) {
         m_saveToList = new QCheckBox(tr("Save in the session list"), this);
@@ -127,6 +129,7 @@ QWidget* SessionEditDialog::createGeneralPage() {
     m_kind->addItem(tr("Telnet"), static_cast<int>(SessionKind::Telnet));
     m_kind->addItem(tr("Serial port"), static_cast<int>(SessionKind::Serial));
     m_kind->addItem(tr("Local shell"), static_cast<int>(SessionKind::Local));
+    m_kind->addItem(tr("Mosh, RDP or VNC"), static_cast<int>(SessionKind::External));
     m_kind->setCurrentIndex(m_kind->findData(static_cast<int>(m_original.kind)));
     m_theme = new QComboBox(page);
     m_theme->addItem(tr("(application theme)"), QString());
@@ -150,6 +153,7 @@ QWidget* SessionEditDialog::createGeneralPage() {
     m_kindPages->addWidget(createLocalPage());
     m_kindPages->addWidget(createTelnetPage());
     m_kindPages->addWidget(createSerialPage());
+    m_kindPages->addWidget(createExternalPage());
     layout->addWidget(m_kindPages);
     m_notes = new QPlainTextEdit(QString::fromStdString(m_original.notes), page);
     m_notes->setPlaceholderText(tr("Notes"));
@@ -275,15 +279,63 @@ QWidget* SessionEditDialog::createTelnetPage() {
     m_telnetEcho->addItem(tr("Always"), static_cast<int>(EchoMode::On));
     m_telnetEcho->addItem(tr("Never"), static_cast<int>(EchoMode::Off));
     m_telnetEcho->setCurrentIndex(std::max(0, m_telnetEcho->findData(static_cast<int>(telnet.localEcho))));
-    m_telnetCrlf = new QCheckBox(tr("Send Enter as CR LF (otherwise CR NUL)"), page);
+    m_telnetCrlf = new QCheckBox(tr("Send Enter as CR LF (otherwise CR NUL, or LF on plain connections)"), page);
     m_telnetCrlf->setChecked(telnet.crlf);
+    m_telnetRaw = new QCheckBox(tr("Plain TCP connection without the Telnet protocol"), page);
+    m_telnetRaw->setObjectName(QStringLiteral("telnetRaw"));
+    m_telnetRaw->setChecked(telnet.raw);
     m_telnetTimeout = spinBox(1, 600, telnet.connectTimeoutSeconds, page);
     m_telnetTimeout->setSuffix(tr(" s"));
     form->addRow(tr("Host:"), hostRow);
+    form->addRow(QString(), m_telnetRaw);
     form->addRow(tr("Terminal type:"), m_terminalType);
     form->addRow(tr("Local echo:"), m_telnetEcho);
     form->addRow(QString(), m_telnetCrlf);
     form->addRow(tr("Connect timeout:"), m_telnetTimeout);
+    return page;
+}
+
+QWidget* SessionEditDialog::createExternalPage() {
+    auto* page = new QWidget(this);
+    auto* form = new QFormLayout(page);
+    form->setContentsMargins(0, 0, 0, 0);
+    const auto& external = m_original.external;
+    m_externalProtocol = new QComboBox(page);
+    m_externalProtocol->setObjectName(QStringLiteral("externalProtocol"));
+    m_externalProtocol->addItem(tr("Mosh (in the terminal)"), static_cast<int>(ExternalProtocol::Mosh));
+    m_externalProtocol->addItem(tr("Remote Desktop (RDP)"), static_cast<int>(ExternalProtocol::Rdp));
+    m_externalProtocol->addItem(tr("VNC"), static_cast<int>(ExternalProtocol::Vnc));
+    m_externalProtocol->setCurrentIndex(m_externalProtocol->findData(static_cast<int>(external.protocol)));
+    m_externalHost = new QLineEdit(QString::fromStdString(external.host), page);
+    m_externalHost->setObjectName(QStringLiteral("externalHost"));
+    m_externalPort = spinBox(0, 65535, external.port, page);
+    m_externalPort->setSpecialValueText(tr("Default"));
+    m_externalUser = new QLineEdit(QString::fromStdString(external.username), page);
+    auto* hint = new QLabel(tr("These sessions use programs installed on this computer; the window only starts them."), page);
+    hint->setWordWrap(true);
+    form->addRow(tr("Protocol:"), m_externalProtocol);
+    form->addRow(tr("Host:"), m_externalHost);
+    form->addRow(tr("Port:"), m_externalPort);
+    form->addRow(tr("User:"), m_externalUser);
+    form->addRow(hint);
+    return page;
+}
+
+QWidget* SessionEditDialog::createLoginPage() {
+    auto* page = new QWidget(this);
+    auto* form = new QFormLayout(page);
+    m_loginCommands = new QPlainTextEdit(QString::fromStdString(m_original.loginCommands), page);
+    m_loginCommands->setObjectName(QStringLiteral("loginCommands"));
+    m_loginCommands->setPlaceholderText(tr("One command per line. Do not put passwords here: they are saved unencrypted."));
+    m_openOnStart = new QCheckBox(tr("Open this session when the application starts"), page);
+    m_openOnStart->setObjectName(QStringLiteral("openOnStart"));
+    m_openOnStart->setChecked(m_original.openOnStart);
+    m_shareConnection = new QCheckBox(tr("Open further tabs on the same SSH connection (no second login)"), page);
+    m_shareConnection->setObjectName(QStringLiteral("shareConnection"));
+    m_shareConnection->setChecked(m_original.ssh.shareConnection);
+    form->addRow(tr("Commands to run:"), m_loginCommands);
+    form->addRow(m_shareConnection);
+    form->addRow(m_openOnStart);
     return page;
 }
 
@@ -489,10 +541,14 @@ QWidget* SessionEditDialog::createProxyPage() {
     m_proxyKind->addItem(tr("SOCKS5 proxy"), static_cast<int>(ProxyKind::Socks5));
     m_proxyKind->addItem(tr("HTTP proxy (CONNECT)"), static_cast<int>(ProxyKind::HttpConnect));
     m_proxyKind->addItem(tr("Jump host (SSH)"), static_cast<int>(ProxyKind::JumpHost));
+    m_proxyKind->addItem(tr("Command (ProxyCommand)"), static_cast<int>(ProxyKind::Command));
     m_proxyKind->setCurrentIndex(m_proxyKind->findData(static_cast<int>(proxy.kind)));
     m_proxyHost = new QLineEdit(QString::fromStdString(proxy.host), page);
     m_proxyPort = spinBox(0, 65535, proxy.port, page);
     m_proxyUser = new QLineEdit(QString::fromStdString(proxy.username), page);
+    m_proxyCommand = new QLineEdit(QString::fromStdString(proxy.command), page);
+    m_proxyCommand->setObjectName(QStringLiteral("proxyCommand"));
+    m_proxyCommand->setPlaceholderText(QStringLiteral("ssh -W %h:%p gateway"));
     m_jump = new QComboBox(page);
     m_jump->setObjectName(QStringLiteral("jumpHost"));
     m_jump->addItem(tr("(choose a saved SSH session)"), QString());
@@ -517,6 +573,7 @@ QWidget* SessionEditDialog::createProxyPage() {
     form->addRow(tr("Proxy host:"), m_proxyHost);
     form->addRow(tr("Proxy port:"), m_proxyPort);
     form->addRow(tr("Proxy user:"), m_proxyUser);
+    form->addRow(tr("Proxy command:"), m_proxyCommand);
     form->addRow(tr("Jump host:"), m_jump);
     form->addRow(m_reconnect);
     form->addRow(tr("Reconnect attempts:"), m_reconnectAttempts);
@@ -531,6 +588,7 @@ void SessionEditDialog::updateVisibility() {
     case SessionKind::Local: m_kindPages->setCurrentIndex(1); break;
     case SessionKind::Telnet: m_kindPages->setCurrentIndex(2); break;
     case SessionKind::Serial: m_kindPages->setCurrentIndex(3); break;
+    case SessionKind::External: m_kindPages->setCurrentIndex(4); break;
     }
     const auto proxy = static_cast<ProxyKind>(m_proxyKind->currentData().toInt());
     const bool ssh = kind == SessionKind::Ssh;
@@ -541,7 +599,9 @@ void SessionEditDialog::updateVisibility() {
     m_proxyPort->setEnabled(network);
     m_proxyUser->setEnabled(network);
     m_jump->setEnabled(ssh && proxy == ProxyKind::JumpHost);
-    const bool remote = kind != SessionKind::Local;
+    m_proxyCommand->setEnabled(ssh && proxy == ProxyKind::Command);
+    m_shareConnection->setEnabled(ssh);
+    const bool remote = kind != SessionKind::Local && kind != SessionKind::External;
     m_reconnect->setEnabled(remote);
     m_reconnectAttempts->setEnabled(remote);
     m_forwardingPage->setEnabled(ssh);
@@ -580,7 +640,18 @@ SessionProfile SessionEditDialog::profile() const {
     p.ssh.forwardX11 = m_forwardX11->isChecked();
     p.ssh.x11Display = m_x11Display->text().trimmed().toStdString();
 
+    p.ssh.shareConnection = m_shareConnection->isChecked();
+    p.loginCommands = m_loginCommands->toPlainText().toStdString();
+    p.openOnStart = m_openOnStart->isChecked();
+    if (p.kind == SessionKind::External) {
+        p.external.protocol = static_cast<ExternalProtocol>(m_externalProtocol->currentData().toInt());
+        p.external.host = m_externalHost->text().trimmed().toStdString();
+        p.external.port = static_cast<std::uint16_t>(m_externalPort->value());
+        p.external.username = m_externalUser->text().trimmed().toStdString();
+    }
+
     if (p.kind == SessionKind::Telnet) {
+        p.telnet.raw = m_telnetRaw->isChecked();
         p.telnet.host = m_telnetHost->text().trimmed().toStdString();
         p.telnet.port = static_cast<std::uint16_t>(m_telnetPort->value());
         p.telnet.terminalType = m_terminalType->currentText().trimmed().toStdString();
@@ -608,13 +679,15 @@ SessionProfile SessionEditDialog::profile() const {
     proxy.host = m_proxyHost->text().trimmed().toStdString();
     proxy.port = static_cast<std::uint16_t>(m_proxyPort->value());
     proxy.username = m_proxyUser->text().trimmed().toStdString();
+    proxy.command = m_proxyCommand->text().trimmed().toStdString();
     proxy.jumpProfileId = m_jump->currentData().toString().toStdString();
     ReconnectSettings* reconnect = &p.ssh.reconnect;
     if (p.kind == SessionKind::Telnet) {
         proxy.credentialId = p.telnet.proxy.credentialId;
-        if (proxy.kind == ProxyKind::JumpHost) {
+        if (proxy.kind == ProxyKind::JumpHost || proxy.kind == ProxyKind::Command) {
             proxy.kind = ProxyKind::None; // not available for Telnet
         }
+        proxy.command.clear();
         proxy.jumpProfileId.clear();
         p.telnet.proxy = proxy;
         reconnect = &p.telnet.reconnect;
@@ -624,7 +697,7 @@ SessionProfile SessionEditDialog::profile() const {
         proxy.credentialId = p.ssh.proxy.credentialId;
         p.ssh.proxy = proxy;
     }
-    if (p.kind != SessionKind::Local) {
+    if (p.kind != SessionKind::Local && p.kind != SessionKind::External) {
         reconnect->enabled = m_reconnect->isChecked();
         reconnect->maxAttempts = m_reconnectAttempts->value();
     }
@@ -633,6 +706,7 @@ SessionProfile SessionEditDialog::profile() const {
         case SessionKind::Ssh: p.name = p.target(); break;
         case SessionKind::Telnet: p.name = p.telnet.host; break;
         case SessionKind::Serial: p.name = p.serial.line.device; break;
+        case SessionKind::External: p.name = p.external.host; break;
         case SessionKind::Local: p.name = p.local.program.empty() ? "Shell" : p.local.program; break;
         }
     }
@@ -709,9 +783,11 @@ SessionManagerDialog::SessionManagerDialog(AppContext* context, QWidget* parent)
     addButton(tr("New Telnet..."), [this] { createSession(SessionKind::Telnet); });
     addButton(tr("New Serial..."), [this] { createSession(SessionKind::Serial); });
     addButton(tr("New Local..."), [this] { createSession(SessionKind::Local); });
+    addButton(tr("Mosh / RDP / VNC..."), [this] { createSession(SessionKind::External); });
     addButton(tr("Edit..."), [this] { editSelected(); });
     addButton(tr("Duplicate"), [this] { duplicateSelected(); });
     addButton(tr("Delete"), [this] { deleteSelected(); });
+    addButton(tr("Import..."), [this] { importSessions(); });
     buttons->addStretch(1);
     addButton(tr("Close"), [this] { reject(); });
     layout->addLayout(buttons);
@@ -788,11 +864,12 @@ bool SessionManagerDialog::editProfile(SessionProfile profile, const QString& ti
     return true;
 }
 
-QString SessionEditDialog::titleForNew(SessionKind kind) {
-    switch (kind) {
+QString SessionEditDialog::titleForNew(const SessionProfile& profile) {
+    switch (profile.kind) {
     case SessionKind::Ssh: return tr("New SSH Session");
-    case SessionKind::Telnet: return tr("New Telnet Session");
+    case SessionKind::Telnet: return profile.telnet.raw ? tr("New TCP Session") : tr("New Telnet Session");
     case SessionKind::Serial: return tr("New Serial Session");
+    case SessionKind::External: return tr("New Session");
     case SessionKind::Local: break;
     }
     return tr("New Local Session");
@@ -801,7 +878,15 @@ QString SessionEditDialog::titleForNew(SessionKind kind) {
 void SessionManagerDialog::createSession(SessionKind kind) {
     SessionProfile profile;
     profile.kind = kind;
-    editProfile(profile, SessionEditDialog::titleForNew(kind));
+    editProfile(profile, SessionEditDialog::titleForNew(profile));
+}
+
+void SessionManagerDialog::importSessions() {
+    ImportDialog dialog(m_context, this);
+    dialog.scan(QDir::homePath());
+    if (dialog.exec() == QDialog::Accepted) {
+        reload();
+    }
 }
 
 void SessionManagerDialog::editSelected() {

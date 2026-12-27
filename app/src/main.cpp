@@ -98,5 +98,8 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     window.show();
+    if (!explicitStart) {
+        window.openStartSessions();
+    }
     return app.exec();
 }

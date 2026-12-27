@@ -7,6 +7,7 @@ add_library(wt_net STATIC
     include/wt/net/SocksServer.h
     include/wt/net/Telnet.h
     src/Proxy.cpp
+    src/ProxyCommand.cpp
     src/Socket.cpp
     src/SocksServer.cpp
     src/Telnet.cpp)
