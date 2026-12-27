@@ -433,14 +433,14 @@ private Q_SLOTS:
         QVERIFY(wt::net::listenLoopback(0, open, openPort).isOk());
         QVERIFY(wt::net::listenLoopback(0, reserved, closedPort).isOk());
         reserved.close();
-        QPointer<NetworkToolsDialog> dialog(new NetworkToolsDialog(QString()));
+        auto* dialog = new NetworkToolsDialog(QString());
         dialog->scan(QStringLiteral("127.0.0.1"), {std::min(openPort, closedPort), std::max(openPort, closedPort)});
         QTRY_VERIFY_WITH_TIMEOUT(!dialog->isScanning(), 10000);
         QCOMPARE(dialog->openPorts()->topLevelItemCount(), 1);
         QCOMPARE(dialog->openPorts()->topLevelItem(0)->text(0), QString::number(openPort));
         // Closing in the middle of a scan leaves the threads to end by themselves.
         dialog->scan(QStringLiteral("127.0.0.1"), NetworkToolsDialog::parsePorts(QStringLiteral("1-2000")));
-        delete dialog.data();
+        delete dialog;
         QTest::qWait(50);
     }
 

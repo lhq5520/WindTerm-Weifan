@@ -495,7 +495,8 @@ void MainWindow::fillTabMenu(QMenu* menu, int index) {
         colors->addAction(colorIcon(value), tr(color.name), this, [setColor, value] { setColor(value); });
     }
     colors->addAction(tr("Other..."), this, [this, setColor, tab] {
-        const QColor chosen = QColorDialog::getColor(tab ? tab->color() : QColor(), this);
+        const TerminalTab* current = tab;
+        const QColor chosen = QColorDialog::getColor(current ? current->color() : QColor(), this);
         if (chosen.isValid()) {
             setColor(chosen);
         }

@@ -394,7 +394,9 @@ private Q_SLOTS:
                                      .remove(QLatin1Char('\n'))
                                      .contains(work),
                                  5000);
-        QCOMPARE(restored.tabAt(1)->panes().first()->profile()->id, saved.id);
+        const auto* profile = restored.tabAt(1)->panes().first()->profile();
+        QVERIFY(profile);
+        QCOMPARE(profile->id, saved.id);
         QCOMPARE(restored.captureState().tabs[0].root.paneCount(), 3);
 
         // Turning the option off forgets the workspace when the window closes.

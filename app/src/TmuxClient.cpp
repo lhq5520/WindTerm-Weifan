@@ -108,14 +108,14 @@ bool TmuxBackend::start(int, int, QString*) {
 }
 
 void TmuxBackend::write(std::string_view bytes) {
-    if (m_running && m_client) {
-        m_client->m_control.sendKeys(m_pane, bytes);
+    if (TmuxClient* client = m_client; client && m_running) {
+        client->m_control.sendKeys(m_pane, bytes);
     }
 }
 
 void TmuxBackend::terminate() {
-    if (m_running && m_client && !m_client->m_closed) {
-        m_client->m_control.command("kill-pane -t %" + std::to_string(m_pane));
+    if (TmuxClient* client = m_client; client && m_running && !client->m_closed) {
+        client->m_control.command("kill-pane -t %" + std::to_string(m_pane));
     }
     m_running = false;
 }
@@ -134,8 +134,9 @@ void TmuxBackend::deliver(std::string_view data) {
 TmuxClient::TmuxClient(TerminalSession* gateway, Host host, QObject* parent)
     : QObject(parent),
       m_control({[this](std::string_view bytes) {
-                     if (m_gateway && m_gateway->backend()) {
-                         m_gateway->backend()->write(bytes);
+                     const TerminalSession* session = m_gateway; // once: a QPointer is checked at each use
+                     if (SessionBackend* backend = session ? session->backend() : nullptr) {
+                         backend->write(bytes);
                      }
                  },
                  [this](int pane, std::string_view data) {
@@ -346,7 +347,8 @@ void TmuxClient::updateSize() {
         return; // the new layout follows
     }
     const TerminalPane* first = m_panes.value(ids.front());
-    if (!first) {
+    const TerminalTab* tab = m_tabs.value(window->id);
+    if (!first || !tab) {
         return;
     }
     // What a pane needs besides its cells (scroll bar, margins).
@@ -362,7 +364,7 @@ void TmuxClient::updateSize() {
         }
         return fitting;
     };
-    const QSize total = m_tabs.value(window->id)->size();
+    const QSize total = tab->size();
     const QSize size(cells(total.width(), m_frame.width(), cell.width(), false),
                      cells(total.height(), m_frame.height(), cell.height(), true));
     if (size.width() > 1 && size.height() > 1 && size != m_size) {

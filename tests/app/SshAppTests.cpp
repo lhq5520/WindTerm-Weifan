@@ -86,6 +86,12 @@ SshBackend* sshBackend(TerminalPane* pane) {
     return qobject_cast<SshBackend*>(pane->session()->backend());
 }
 
+std::shared_ptr<wt::ssh::SshConnection> connectionOf(TerminalPane* pane) {
+    const SshBackend* backend = sshBackend(pane);
+    const auto shell = backend ? backend->shell() : nullptr;
+    return shell ? shell->connection() : nullptr;
+}
+
 bool isConnected(TerminalPane* pane) {
     const SshBackend* backend = sshBackend(pane);
     return backend && backend->state() == SshBackend::State::Connected;
@@ -189,7 +195,8 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(screenContains(*first->session(), QStringLiteral("logged-5")), 10000);
         TerminalPane* second = w->openProfile(p);
         QTRY_VERIFY_WITH_TIMEOUT(isConnected(second), 15000);
-        QCOMPARE(sshBackend(second)->shell()->connection(), sshBackend(first)->shell()->connection());
+        QVERIFY(connectionOf(first));
+        QCOMPARE(connectionOf(second), connectionOf(first));
         // Closing the first tab leaves the second one working.
         w->closeTab(1);
         second->session()->sendBytes("echo alive-$((1+1))\r");
@@ -198,7 +205,8 @@ private Q_SLOTS:
         p.ssh.shareConnection = false;
         TerminalPane* third = w->openProfile(p);
         QTRY_VERIFY_WITH_TIMEOUT(isConnected(third), 15000);
-        QVERIFY(sshBackend(third)->shell()->connection() != sshBackend(second)->shell()->connection());
+        QVERIFY(connectionOf(third));
+        QVERIFY(connectionOf(third) != connectionOf(second));
     }
 
     void immediatelyExitingCommandFinishes() {
