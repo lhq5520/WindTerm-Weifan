@@ -2,9 +2,12 @@
 
 #include "TerminalPane.h"
 
+#include <QApplication>
 #include <QSplitter>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <functional>
 
 TerminalTab::TerminalTab(TerminalPane* first, QWidget* parent) : QWidget(parent), m_root(first) {
     auto* layout = new QVBoxLayout(this);
@@ -140,6 +143,91 @@ void TerminalTab::closePane(TerminalPane* pane) {
     }
     if (m_active == pane || !m_active) {
         setActivePane(remaining[std::clamp(index - 1, 0, static_cast<int>(remaining.size()) - 1)]);
+    }
+}
+
+QWidget* TerminalTab::build(const Arrangement& arrangement) {
+    if (arrangement.children.empty()) {
+        return arrangement.pane;
+    }
+    auto* splitter = new QSplitter(arrangement.vertical ? Qt::Vertical : Qt::Horizontal);
+    splitter->setChildrenCollapsible(false);
+    splitter->setHandleWidth(3);
+    for (const Arrangement& child : arrangement.children) {
+        if (QWidget* widget = build(child)) {
+            splitter->addWidget(widget);
+            widget->show();
+        }
+    }
+    splitter->setSizes(QList<int>(arrangement.sizes.begin(), arrangement.sizes.end()));
+    connect(splitter, &QSplitter::splitterMoved, this, &TerminalTab::splitterDragged);
+    return splitter;
+}
+
+void TerminalTab::arrange(const Arrangement& arrangement) {
+    // Only the sizes changed? Then leave the widgets alone.
+    const std::function<bool(QWidget*, const Arrangement&, bool)> matches = [&](QWidget* widget, const Arrangement& node,
+                                                                                bool apply) {
+        if (node.children.empty()) {
+            return widget == node.pane;
+        }
+        auto* splitter = qobject_cast<QSplitter*>(widget);
+        if (!splitter || splitter->count() != static_cast<int>(node.children.size()) ||
+            (splitter->orientation() == Qt::Vertical) != node.vertical) {
+            return false;
+        }
+        for (int i = 0; i < splitter->count(); ++i) {
+            if (!matches(splitter->widget(i), node.children[static_cast<std::size_t>(i)], apply)) {
+                return false;
+            }
+        }
+        if (apply) {
+            splitter->setSizes(QList<int>(node.sizes.begin(), node.sizes.end()));
+        }
+        return true;
+    };
+    if (matches(m_root, arrangement, false)) {
+        matches(m_root, arrangement, true);
+        return;
+    }
+    const QList<TerminalPane*> before = panes();
+    TerminalPane* active = activePane();
+    const bool hadFocus = active && active->isAncestorOf(QApplication::focusWidget());
+    QWidget* oldRoot = m_root;
+    layout()->removeWidget(oldRoot);
+    for (TerminalPane* pane : before) {
+        pane->setParent(this); // out of the old splitters, which are deleted below
+    }
+    m_root = build(arrangement);
+    layout()->addWidget(m_root);
+    m_root->show();
+    if (!before.contains(oldRoot)) {
+        oldRoot->deleteLater();
+    }
+    const QList<TerminalPane*> after = panes();
+    for (TerminalPane* pane : before) {
+        if (!after.contains(pane)) {
+            pane->hide();
+            pane->setParent(nullptr);
+            pane->deleteLater();
+        }
+    }
+    TerminalPane* added = nullptr;
+    for (TerminalPane* pane : after) {
+        if (!before.contains(pane)) {
+            adopt(pane);
+            added = pane;
+        }
+    }
+    // A new pane gets the focus, as after a split.
+    TerminalPane* next = added ? added : after.contains(active) ? active : after.value(0);
+    if (next && (next != active || hadFocus)) {
+        if (isVisible()) {
+            setActivePane(next);
+        } else {
+            m_active = next;
+            setFocusProxy(next);
+        }
     }
 }
 

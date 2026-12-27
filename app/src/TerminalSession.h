@@ -13,6 +13,7 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -64,6 +65,16 @@ public:
     const wt::transfer::Transfer* transfer() const { return m_transfer.get(); }
     bool isTransferring() const { return m_transfer != nullptr; }
 
+    // Another protocol takes over the connection (tmux): `output` gets everything received and
+    // returns how much of it was its own, which is less than all once it has ended. `input` gets
+    // what the user types meanwhile.
+    void setDiversion(std::function<std::size_t(std::string_view)> output, std::function<void(std::string_view)> input);
+    bool isDiverted() const { return m_divertOutput != nullptr; }
+    // Off: the terminal does not answer queries (somebody else does).
+    void setRepliesEnabled(bool enabled) { m_repliesEnabled = enabled; }
+    // The size is decided elsewhere; resize() is ignored from now on.
+    void setFixedSize(int rows, int columns);
+
     // Session log (see wt::session::SessionLogger).
     bool startLog(const QString& path, wt::session::LogFormat format, bool timestamps, QString* error = nullptr);
     void stopLog();
@@ -98,6 +109,8 @@ Q_SIGNALS:
     void loggingChanged(bool logging);
     // The other side started `sz` (it sends) or `rz` (it waits for files).
     void transferOffered(bool remoteSends);
+    // `tmux -CC` was started. Install a diversion to take over; the rest of the output follows.
+    void tmuxStarted();
     void transferProgress();
     void transferFinished(const QString& error, const QStringList& files);
 
@@ -122,5 +135,10 @@ private:
     std::unique_ptr<wt::transfer::Transfer> m_transfer;
     wt::transfer::ZModemDetector m_transferDetector;
     bool m_transferOffered = false;
+    std::function<std::size_t(std::string_view)> m_divertOutput;
+    std::function<void(std::string_view)> m_divertInput;
+    std::size_t m_tmuxMatched = 0; // of the sequence that starts control mode
+    bool m_repliesEnabled = true;
+    bool m_fixedSize = false;
     QTimer m_transferTimer;
 };

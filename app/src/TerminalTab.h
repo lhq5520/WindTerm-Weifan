@@ -7,6 +7,8 @@
 #include <QPointer>
 #include <QWidget>
 
+#include <vector>
+
 class QSplitter;
 class TerminalPane;
 
@@ -29,6 +31,14 @@ public:
     // Removes and deletes a pane; collapses splitters left with a single child. Emits empty()
     // when the last pane goes.
     void closePane(TerminalPane* pane);
+    // Rebuilds the splits. Panes that are not part of it are deleted, new ones are taken over.
+    struct Arrangement {
+        TerminalPane* pane = nullptr; // for a leaf
+        bool vertical = false;
+        std::vector<Arrangement> children;
+        std::vector<int> sizes; // in pixels; left over space is shared
+    };
+    void arrange(const Arrangement& arrangement);
     // Moves the focus to the next/previous pane (wrapping around).
     void focusNextPane(bool forward);
 
@@ -43,11 +53,13 @@ public:
 
 Q_SIGNALS:
     void empty();
+    void splitterDragged(); // by the user, in an arrange()d tab
     void activePaneChanged(TerminalPane* pane);
     void titleChanged();
 
 private:
     void adopt(TerminalPane* pane);
+    QWidget* build(const Arrangement& arrangement);
     void collectPanes(QWidget* widget, QList<TerminalPane*>& out) const;
 
     QWidget* m_root = nullptr; // a TerminalPane or a QSplitter

@@ -10,6 +10,7 @@ add_library(wt_terminal STATIC
     include/wt/terminal/Search.h
     include/wt/terminal/Selection.h
     include/wt/terminal/Sixel.h
+    include/wt/terminal/TmuxControl.h
     include/wt/terminal/Terminal.h
     include/wt/terminal/VtParser.h
     src/CopyMode.cpp
@@ -20,6 +21,7 @@ add_library(wt_terminal STATIC
     src/Scrollback.cpp
     src/Search.cpp
     src/Sixel.cpp
+    src/TmuxControl.cpp
     src/Terminal.cpp
     src/VtParser.cpp)
 add_library(wt::terminal ALIAS wt_terminal)

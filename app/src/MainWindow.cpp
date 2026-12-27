@@ -12,6 +12,7 @@
 #include "TerminalPane.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
+#include "TmuxClient.h"
 #include "Translations.h"
 
 #ifdef WT_HAVE_SSH
@@ -134,6 +135,7 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
 
 MainWindow::~MainWindow() {
     m_closing = true;
+    abandonTmux();
     // Panes (and their sessions) go before an owned context, which they may still reference.
     delete m_fileDock;
     delete m_tabs;
@@ -162,7 +164,7 @@ wt::session::WindowState MainWindow::captureState() const {
     wt::session::WindowState state;
     state.geometry = saveGeometry().toBase64().toStdString();
     for (int i = 0; i < m_tabs->count(); ++i) {
-        if (TerminalTab* tab = tabAt(i)) {
+        if (TerminalTab* tab = tabAt(i); tab && !TmuxClient::of(tab->activePane())) {
             wt::session::TabState tabState;
             tabState.root = tab->captureLayout();
             tabState.title = tab->customTitle().toStdString();
@@ -309,6 +311,7 @@ TerminalPane* MainWindow::createPane() {
             m_followTimer.start(); // once the output pauses
         }
     });
+    connect(pane->session(), &TerminalSession::tmuxStarted, this, [this, pane] { startTmux(pane); });
     connect(pane->terminal(), &TerminalWidget::filesDropped, this,
             [this, pane](const QStringList& files) { onFilesDropped(pane, files); });
     connect(pane->terminal(), &TerminalWidget::localModeChanged, this, &MainWindow::syncLocalMode);
@@ -574,6 +577,10 @@ TerminalPane* MainWindow::splitActive(Qt::Orientation orientation) {
     if (!tab || !current) {
         return nullptr;
     }
+    if (TmuxClient* tmux = TmuxClient::of(current)) {
+        tmux->split(TmuxClient::paneId(current), orientation); // the pane appears when tmux says so
+        return nullptr;
+    }
     TerminalPane* pane = createPane();
     tab->split(current, orientation, pane);
     bool ok = false;
@@ -718,6 +725,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         m_context->clearWorkspace();
     }
     m_closing = true;
+    abandonTmux(); // the sessions in tmux go on
     event->accept();
 }
 

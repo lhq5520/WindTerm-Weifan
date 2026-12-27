@@ -472,9 +472,13 @@ void TerminalWidget::updateGridSize() {
     if (!m_session) {
         return;
     }
-    const int columns = std::max(1, viewport()->width() / m_cellWidth);
-    const int rows = std::max(1, viewport()->height() / m_cellHeight);
-    m_session->resize(rows, columns, m_cellWidth, m_cellHeight);
+    const QSize grid = fittingGrid();
+    m_session->resize(grid.height(), grid.width(), m_cellWidth, m_cellHeight);
+    Q_EMIT gridSizeChanged();
+}
+
+QSize TerminalWidget::fittingGrid() const {
+    return {std::max(1, viewport()->width() / m_cellWidth), std::max(1, viewport()->height() / m_cellHeight)};
 }
 
 void TerminalWidget::updateScrollBar(bool stickToBottom) {

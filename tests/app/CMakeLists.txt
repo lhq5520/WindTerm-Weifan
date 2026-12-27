@@ -15,6 +15,9 @@ endfunction()
 
 wt_add_gui_test(wt_protocol_app_tests ProtocolAppTests.cpp)
 wt_add_gui_test(wt_window_tools_tests WindowToolsTests.cpp)
+if(NOT WIN32) # tmux does not exist there
+    wt_add_gui_test(wt_tmux_app_tests TmuxAppTests.cpp)
+endif()
 wt_add_gui_test(wt_transfer_app_tests TransferAppTests.cpp)
 if(WT_SZ AND WT_RZ AND NOT WIN32)
     target_compile_definitions(wt_transfer_app_tests PRIVATE WT_SZ="${WT_SZ}" WT_RZ="${WT_RZ}")

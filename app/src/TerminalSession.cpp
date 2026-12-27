@@ -2,6 +2,8 @@
 
 #include "PtyBackend.h"
 
+#include "wt/terminal/TmuxControl.h"
+
 #include <QImage>
 
 #include <algorithm>
@@ -35,7 +37,11 @@ std::optional<wt::terminal::Bitmap> decodePng(std::string_view data) {
 } // namespace
 
 TerminalSession::TerminalSession(QObject* parent) : QObject(parent), m_terminal(24, 80) {
-    m_terminal.setResponseHandler([this](std::string_view bytes) { sendBytes(bytes); });
+    m_terminal.setResponseHandler([this](std::string_view bytes) {
+        if (m_repliesEnabled) {
+            sendBytes(bytes);
+        }
+    });
     m_terminal.setPngDecoder(&decodePng);
     m_terminal.setTitleHandler(
         [this](const std::string& title) { Q_EMIT titleChanged(QString::fromStdString(title)); });
@@ -114,6 +120,15 @@ void TerminalSession::onData(const QByteArray& bytes) {
     if (m_loginPending) { // wait until the greeting and the prompt are complete
         m_loginTimer.start(kLoginPauseMs);
     }
+    if (m_divertOutput) {
+        const auto divert = m_divertOutput; // it may remove itself
+        const std::size_t used = divert(data);
+        if (used < data.size()) {
+            setDiversion({}, {});
+            onData(bytes.mid(static_cast<qsizetype>(used)));
+        }
+        return;
+    }
     if (m_transfer) {
         const std::size_t used = m_transfer->receive(data);
         const bool ended = m_transfer->finished();
@@ -122,6 +137,32 @@ void TerminalSession::onData(const QByteArray& bytes) {
             showOutput(data.substr(used));
         }
         return;
+    }
+    for (std::size_t i = 0; i < data.size(); ++i) {
+        constexpr std::string_view kTmux = wt::terminal::TmuxControl::kStart;
+        if (m_tmuxMatched == 0) {
+            i = data.find(kTmux.front(), i);
+            if (i == std::string_view::npos) {
+                break;
+            }
+        }
+        m_tmuxMatched = data[i] == kTmux[m_tmuxMatched] ? m_tmuxMatched + 1 : data[i] == kTmux.front() ? 1 : 0;
+        if (m_tmuxMatched == kTmux.size()) {
+            m_tmuxMatched = 0;
+            const std::size_t end = i + 1;
+            if (end >= kTmux.size()) {
+                showOutput(data.substr(0, end - kTmux.size()));
+            } else {
+                m_terminal.feed("\x1b\\"); // the terminal saw the first part of it
+            }
+            Q_EMIT tmuxStarted();
+            if (!m_divertOutput) {
+                showOutput(end >= kTmux.size() ? data.substr(end - kTmux.size()) : data.substr(end));
+            } else if (end < data.size()) {
+                onData(bytes.mid(static_cast<qsizetype>(end)));
+            }
+            return;
+        }
     }
     std::size_t offset = 0;
     const auto found = m_transferDetector.feed(data, offset);
@@ -145,6 +186,18 @@ void TerminalSession::showOutput(std::string_view data) {
     m_log.write(data);
     m_triggers.feed(data);
     Q_EMIT outputReceived();
+}
+
+void TerminalSession::setDiversion(std::function<std::size_t(std::string_view)> output,
+                                   std::function<void(std::string_view)> input) {
+    m_divertOutput = std::move(output);
+    m_divertInput = std::move(input);
+}
+
+void TerminalSession::setFixedSize(int rows, int columns) {
+    m_fixedSize = false;
+    resize(rows, columns, m_cellPixelWidth, m_cellPixelHeight);
+    m_fixedSize = true;
 }
 
 bool TerminalSession::startTransfer(wt::transfer::Options options) {
@@ -239,6 +292,11 @@ void TerminalSession::sendBytes(std::string_view bytes) {
     if (!m_backend || m_finished || bytes.empty()) {
         return;
     }
+    if (m_divertInput) {
+        const auto divert = m_divertInput;
+        divert(bytes);
+        return;
+    }
     if (m_transfer) {
         if (bytes == "\x03") {
             cancelTransfer();
@@ -262,6 +320,9 @@ void TerminalSession::showNotice(const QString& text) {
 }
 
 void TerminalSession::resize(int rows, int columns, int cellPixelWidth, int cellPixelHeight) {
+    if (m_fixedSize) {
+        return;
+    }
     rows = std::clamp(rows, 1, 0xFFFF);
     columns = std::clamp(columns, 1, 0xFFFF);
     if (rows == m_terminal.rows() && columns == m_terminal.columns() && cellPixelWidth == m_cellPixelWidth &&

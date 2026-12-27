@@ -14,6 +14,7 @@
 #include "TerminalPane.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
+#include "TmuxClient.h"
 #include "TransferBar.h"
 #include "TransferDialog.h"
 
@@ -673,6 +674,11 @@ void MainWindow::contextMenuEntries(TerminalPane* pane, QMenu* menu) {
     menu->addAction(action(Action::SplitDown));
     menu->addAction(action(Action::ClosePane));
     menu->addSeparator();
+    if (QPointer<TmuxClient> tmux(TmuxClient::of(pane)); tmux) {
+        menu->addAction(tr("New tmux Window"), tmux.data(), &TmuxClient::newWindow);
+        menu->addAction(tr("Detach from tmux"), tmux.data(), &TmuxClient::detach);
+        menu->addSeparator();
+    }
     menu->addAction(action(Action::Find));
     menu->addAction(action(Action::LocalMode));
 }
@@ -947,4 +953,30 @@ void MainWindow::showNetworkTools() {
     const bool serial = profile && profile->kind == wt::session::SessionKind::Serial;
     auto* dialog = new NetworkToolsDialog(profile && !serial ? pane->hostName() : QString(), this);
     dialog->show();
+}
+
+// ---------------------------------------------------------------------------------------------
+// tmux
+
+void MainWindow::startTmux(TerminalPane* gateway) {
+    TmuxClient::Host host;
+    host.createPane = [this] { return createPane(); };
+    host.addTab = [this](TerminalPane* pane) { return addTab(pane); };
+    host.removeTab = [this](TerminalTab* tab) {
+        if (const int index = m_tabs->indexOf(tab); index >= 0) {
+            closeTab(index);
+        }
+    };
+    auto* client = new TmuxClient(gateway->session(), std::move(host), this);
+    m_tmux.append(client);
+    connect(client, &TmuxClient::finished, this, [this, client] {
+        m_tmux.removeAll(client);
+        client->deleteLater();
+    });
+}
+
+void MainWindow::abandonTmux() {
+    for (TmuxClient* client : std::as_const(m_tmux)) {
+        client->abandon();
+    }
 }

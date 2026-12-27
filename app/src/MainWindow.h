@@ -18,6 +18,7 @@
 #include <optional>
 
 class LocalFilesPanel;
+class TmuxClient;
 class MonitorPanel;
 class AppContext;
 class QDockWidget;
@@ -87,6 +88,8 @@ public Q_SLOTS:
     void importSessions();
     void sendFiles(TerminalPane* pane, const QStringList& files);
     void receiveFiles(TerminalPane* pane);
+    void startTmux(TerminalPane* gateway);
+    void abandonTmux();
     void setMonitorVisible(bool visible);
     void syncMonitor(); // watches the machine of the active session
     void showNetworkTools();
@@ -199,6 +202,7 @@ private:
     LocalFilesPanel* m_localFiles = nullptr;
     QDockWidget* m_monitorDock = nullptr;
     MonitorPanel* m_monitor = nullptr;
+    QList<TmuxClient*> m_tmux; // children
     QTimer m_followTimer;
     QString m_followed; // the directory shown last, so that browsing elsewhere is not undone
     CommandSender* m_sender = nullptr;

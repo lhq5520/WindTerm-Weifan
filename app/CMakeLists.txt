@@ -56,6 +56,8 @@ add_library(wt_app STATIC
     src/TerminalWidgetExtras.cpp
     src/TerminalWidget.h
     src/TextFileEditor.cpp
+    src/TmuxClient.cpp
+    src/TmuxClient.h
     src/TextFileEditor.h
     src/TransferBar.cpp
     src/TransferBar.h

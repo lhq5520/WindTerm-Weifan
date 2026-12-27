@@ -86,6 +86,8 @@ public:
     bool isScrolledToBottom() const;
     // Resizes the session to fit the view (normally done on resize events).
     void syncGridSize() { updateGridSize(); }
+    // Columns x rows that fit into the view.
+    QSize fittingGrid() const;
 
     // Font zoom in steps of one point relative to the appearance font.
     void zoomIn();
@@ -170,6 +172,7 @@ Q_SIGNALS:
     // were echoed on the screen are reported, so passwords typed at silent prompts never are.
     void commandSubmitted(const QString& command);
     void localModeChanged(bool enabled);
+    void gridSizeChanged();
     // From local mode: '/' and n / N.
     void searchRequested();
     void filesDropped(const QStringList& files);
