@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-26. "Verified" means covered by automated tests on Linux x86_64 unless noted.
+Status as of 2026-12-27. "Verified" means covered by automated tests on Linux x86_64 unless noted.
 
 ## Phase 0: foundation (done)
 
@@ -81,10 +81,9 @@ Status as of 2026-12-26. "Verified" means covered by automated tests on Linux x8
       `WT_NOTARY_PROFILE`, then test the DMG on a second Mac (Gatekeeper).
 - [ ] **Windows:** MSVC builds and runs the ConPTY, library and `cmd.exe` GUI tests in CI. Still to
       do: try the app on a real Windows machine and sign it with signtool.
-- [ ] **Green CI on GitHub:** Linux (GCC, ASan/UBSan, packages) and mingw-w64 pass. The last MSVC
-      test failures and the macOS crash (Xcode 16 miscounting `Json` as trivially relocatable) are
-      fixed and need a run; macOS arm64 runners are often short, so that job may be cancelled
-      without having started.
+- [x] **Green CI on GitHub** (2026-12-27): Linux GCC, ASan/UBSan and packages, mingw-w64, Windows
+      MSVC and macOS arm64 all pass. macOS runners are often short: a job cancelled without having
+      started only needs a rerun.
 - [ ] **Distribution packages:** `packaging/` has an RPM spec, a PKGBUILD and a Flatpak manifest,
       and the AppStream metainfo validates, but none of them has been built with `rpmbuild`,
       `makepkg` or `flatpak-builder` yet (not available on the build machine).
