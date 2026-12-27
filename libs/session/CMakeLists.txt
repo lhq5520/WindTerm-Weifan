@@ -4,6 +4,7 @@
 add_library(wt_session STATIC
     include/wt/session/Backoff.h
     include/wt/session/CommandHistory.h
+    include/wt/session/HostStats.h
     include/wt/session/Import.h
     include/wt/session/Keymap.h
     include/wt/session/SessionLog.h
@@ -13,6 +14,7 @@ add_library(wt_session STATIC
     include/wt/session/Workspace.h
     src/Backoff.cpp
     src/CommandHistory.cpp
+    src/HostStats.cpp
     src/Import.cpp
     src/Keymap.cpp
     src/SessionLog.cpp

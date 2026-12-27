@@ -25,6 +25,10 @@ add_library(wt_app STATIC
     src/MainWindow.cpp
     src/MainWindow.h
     src/MainWindowTools.cpp
+    src/MonitorPanel.cpp
+    src/MonitorPanel.h
+    src/NetworkToolsDialog.cpp
+    src/NetworkToolsDialog.h
     src/PasteDialog.cpp
     src/PasteDialog.h
     src/QuickBar.cpp

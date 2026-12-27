@@ -2,6 +2,7 @@
 // GUI integration tests for SSH sessions, the credential vault, reconnects and the SFTP browser,
 // against an unprivileged OpenSSH server (see tests/support/SshdFixture.h).
 
+#include "MonitorPanel.h"
 #include "TextFileEditor.h"
 #include "AppContext.h"
 #include "MainWindow.h"
@@ -403,6 +404,29 @@ private Q_SLOTS:
 
         w->action(Action::ToggleFileBrowser)->trigger();
         QVERIFY(!w->action(Action::ToggleFileBrowser)->isChecked());
+    }
+
+    void monitorUsesTheSameConnection() {
+        auto w = window(makeContext());
+        TerminalPane* pane = w->openProfile(profile(QStringLiteral("watched")));
+        QTRY_VERIFY_WITH_TIMEOUT(isConnected(pane), 15000);
+        w->action(Action::RemoteMonitor)->trigger();
+        MonitorPanel* monitor = w->monitor();
+        QVERIFY(monitor);
+        const QString remoteKey = monitor->key();
+        QVERIFY(remoteKey != QStringLiteral("local"));
+        QTRY_VERIFY_WITH_TIMEOUT(monitor->stats().has_value(), 15000);
+        QVERIFY(monitor->stats()->memoryTotal > 0);
+        // The first tab is local; hiding the panel stops the script.
+        w->tabs()->setCurrentIndex(0);
+        QTRY_COMPARE_WITH_TIMEOUT(monitor->key(), QStringLiteral("local"), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(monitor->stats().has_value(), 15000);
+        w->tabs()->setCurrentIndex(1);
+        QTRY_COMPARE_WITH_TIMEOUT(monitor->key(), remoteKey, 5000);
+        w->action(Action::RemoteMonitor)->trigger();
+        QVERIFY(monitor->key().isEmpty());
+        pane->session()->sendBytes("echo fine-$((1+1))\r"); // the shell is unaffected
+        QTRY_VERIFY_WITH_TIMEOUT(screenContains(*pane->session(), QStringLiteral("fine-2")), 10000);
     }
 
     void remoteFilesAreEditedAndTheBrowserFollows() {

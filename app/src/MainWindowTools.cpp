@@ -7,6 +7,8 @@
 #include "LocalFilesPanel.h"
 #include "LockScreen.h"
 #include "MainWindow.h"
+#include "MonitorPanel.h"
+#include "NetworkToolsDialog.h"
 #include "PasteDialog.h"
 #include "QuickBar.h"
 #include "TerminalPane.h"
@@ -15,8 +17,13 @@
 #include "TransferBar.h"
 #include "TransferDialog.h"
 
+#include <memory>
+#include <mutex>
+#include <thread>
+
 #ifdef WT_HAVE_SSH
 #include "ssh/SftpPanel.h"
+#include "ssh/SshBackend.h"
 #endif
 #include "wt/session/Settings.h"
 
@@ -25,6 +32,8 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QColorDialog>
+#include <QCoreApplication>
+#include <QPointer>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDockWidget>
@@ -832,4 +841,110 @@ void MainWindow::onFilesDropped(TerminalPane* pane, const QStringList& files) {
     connect(menu.addAction(tr("Insert the Paths")), &QAction::triggered, this,
             [this, pane, files] { insertPaths(pane, files); });
     menu.exec(QCursor::pos());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Server monitor and network tools
+
+void MainWindow::setMonitorVisible(bool visible) {
+    if (visible && !m_monitorDock) {
+        m_monitorDock = new QDockWidget(tr("Server Monitor"), this);
+        m_monitorDock->setObjectName(QStringLiteral("MonitorDock"));
+        m_monitor = new MonitorPanel(m_monitorDock);
+        m_monitorDock->setWidget(m_monitor);
+        addDockWidget(Qt::RightDockWidgetArea, m_monitorDock);
+        trackDock(m_monitorDock, Action::RemoteMonitor);
+        connect(m_monitorDock, &QDockWidget::visibilityChanged, this, &MainWindow::syncMonitor);
+    }
+    showDock(m_monitorDock, Action::RemoteMonitor, visible);
+    syncMonitor();
+}
+
+void MainWindow::syncMonitor() {
+    if (!m_monitor || m_closing) {
+        return;
+    }
+    TerminalPane* pane = activePane();
+    if (m_monitorDock->isHidden() || !pane) {
+        m_monitor->stop(); // nothing runs on the server while nobody looks
+        return;
+    }
+    if (!pane->isRemote()) {
+        if (m_monitor->key() != QLatin1String("local")) {
+            m_monitor->watchLocal();
+        }
+        return;
+    }
+#ifdef WT_HAVE_SSH
+    const auto* backend = qobject_cast<SshBackend*>(pane->session()->backend());
+    const auto shell = backend ? backend->shell() : nullptr;
+    if (shell) {
+        // Tabs on the same connection show the same machine.
+        const QString key = QString::number(reinterpret_cast<quintptr>(shell->connection().get()));
+        if (m_monitor->key() == key) {
+            return;
+        }
+        const quint64 generation = m_monitor->begin(key, backend->description());
+        // The server answers in its own time, so the command is started on a thread. `slot` holds
+        // it afterwards; whoever comes last closes it.
+        struct Slot {
+            std::mutex mutex;
+            std::unique_ptr<wt::ssh::SshShell> command;
+            bool stopped = false;
+        };
+        auto slot = std::make_shared<Slot>();
+        QPointer<MonitorPanel> panel(m_monitor);
+        auto deliver = [panel](auto function) {
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [panel, function] {
+                if (panel) {
+                    function(panel.data());
+                }
+            });
+        };
+        wt::ssh::ShellOptions options;
+        options.pty = false;
+        options.command = wt::session::hostStatsScript(MonitorPanel::kIntervalSeconds);
+        wt::ssh::SshShell::Callbacks callbacks;
+        callbacks.onData = [deliver, generation](std::string_view data) {
+            const QByteArray bytes(data.data(), static_cast<qsizetype>(data.size()));
+            deliver([generation, bytes](MonitorPanel* target) { target->feed(generation, bytes); });
+        };
+        callbacks.onClosed = [deliver, generation](int, const std::string& error) {
+            const QString text = QString::fromStdString(error);
+            deliver([generation, text](MonitorPanel* target) { target->ended(generation, text); });
+        };
+        std::thread([slot, deliver, generation, options, callbacks, weak = std::weak_ptr<wt::ssh::SshShell>(shell)] {
+            const auto alive = weak.lock();
+            std::string error;
+            auto command = alive ? wt::ssh::SshShell::share(*alive, options, callbacks, &error) : nullptr;
+            if (!command) {
+                const QString text = QString::fromStdString(error);
+                deliver([generation, text](MonitorPanel* target) { target->ended(generation, text); });
+                return;
+            }
+            const std::lock_guard lock(slot->mutex);
+            if (!slot->stopped) {
+                slot->command = std::move(command);
+            }
+        }).detach();
+        m_monitor->setStopper([slot] {
+            std::unique_ptr<wt::ssh::SshShell> command;
+            {
+                const std::lock_guard lock(slot->mutex);
+                slot->stopped = true;
+                command = std::move(slot->command);
+            }
+        });
+        return;
+    }
+#endif
+    m_monitor->showMessage(QStringLiteral("none"), tr("The monitor shows SSH sessions and this computer."));
+}
+
+void MainWindow::showNetworkTools() {
+    TerminalPane* pane = activePane();
+    const auto* profile = pane && pane->isRemote() ? pane->profile() : nullptr;
+    const bool serial = profile && profile->kind == wt::session::SessionKind::Serial;
+    auto* dialog = new NetworkToolsDialog(profile && !serial ? pane->hostName() : QString(), this);
+    dialog->show();
 }

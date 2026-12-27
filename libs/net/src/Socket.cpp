@@ -629,4 +629,30 @@ core::Status socketPair(Socket& first, Socket& second) {
 #endif
 }
 
+core::Status sendBroadcast(const std::string& address, std::uint16_t port, std::string_view data) {
+    initializeNetworking();
+    addrinfo hints{};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+    addrinfo* found = nullptr;
+    if (::getaddrinfo(address.c_str(), std::to_string(port).c_str(), &hints, &found) != 0 || !found) {
+        return core::Status::error("unknown address " + address);
+    }
+    const Socket socket(static_cast<NativeSocket>(::socket(AF_INET, SOCK_DGRAM, 0)));
+    bool ok = false;
+    if (socket.isValid()) {
+        const int on = 1;
+        ::setsockopt(socket.native(), SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof(on));
+#ifdef _WIN32
+        ok = ::sendto(socket.native(), data.data(), static_cast<int>(data.size()), 0, found->ai_addr,
+                      static_cast<int>(found->ai_addrlen)) == static_cast<int>(data.size());
+#else
+        ok = ::sendto(socket.native(), data.data(), data.size(), 0, found->ai_addr, found->ai_addrlen) ==
+             static_cast<ssize_t>(data.size());
+#endif
+    }
+    ::freeaddrinfo(found);
+    return ok ? core::Status::ok() : core::Status::error("the packet could not be sent to " + address);
+}
+
 } // namespace wt::net

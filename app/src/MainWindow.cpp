@@ -395,6 +395,7 @@ void MainWindow::syncPaneActions() {
     log->setChecked(pane && pane->isLogging());
     log->setEnabled(pane != nullptr && !m_lockScreen);
     syncLocalMode();
+    syncMonitor();
 }
 
 void MainWindow::setBroadcast(Broadcast mode) {
@@ -508,6 +509,7 @@ bool MainWindow::startPaneProfile(TerminalPane* pane, const wt::session::Session
         if (state == SshBackend::State::Connected) {
             syncFileBrowser();
         }
+        syncMonitor();
     });
     if (profile.ssh.shareConnection && !profile.ssh.forwardX11) {
         for (TerminalPane* other : allPanes()) {
@@ -875,8 +877,8 @@ void MainWindow::triggerAction(Action id) {
     case Action::SendFile: sendFiles(pane, {}); break;
     case Action::ReceiveFile: receiveFiles(pane); break;
     case Action::LocalFiles: setLocalFilesVisible(action(id)->isChecked()); break;
-    case Action::RemoteMonitor:
-    case Action::NetworkTools:
+    case Action::RemoteMonitor: setMonitorVisible(action(id)->isChecked()); break;
+    case Action::NetworkTools: showNetworkTools(); break;
     case Action::Count_: break;
     }
 }
@@ -954,6 +956,9 @@ void MainWindow::createMenus() {
     session->addAction(action(Action::PortForwarding));
     session->addAction(action(Action::ToggleFileBrowser));
     session->addAction(action(Action::LocalFiles));
+    session->addAction(action(Action::RemoteMonitor));
+    session->addAction(action(Action::NetworkTools));
+    session->addSeparator();
     session->addAction(action(Action::SendFile));
     session->addAction(action(Action::ReceiveFile));
     session->addSeparator();

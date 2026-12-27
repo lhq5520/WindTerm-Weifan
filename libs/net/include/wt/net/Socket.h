@@ -106,6 +106,8 @@ core::Status listenTcp(const std::string& address, std::uint16_t port, Socket& o
 // Connects to a Unix domain socket (SSH agent, X server). A leading '@' names a Linux abstract
 // socket. Not available on Windows.
 core::Status connectUnix(const std::string& path, Socket& out);
+// One UDP datagram, allowed to go to a broadcast address (Wake-on-LAN).
+core::Status sendBroadcast(const std::string& address, std::uint16_t port, std::string_view data);
 core::Status acceptConnection(Socket& listener, Socket& out, std::chrono::milliseconds timeout = {});
 
 } // namespace wt::net

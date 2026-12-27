@@ -3,6 +3,7 @@
 
 #include "ExternalLauncher.h"
 #include "ImportDialog.h"
+#include "NetworkToolsDialog.h"
 #include "AppContext.h"
 #include "MainWindow.h"
 #include "SerialBackend.h"
@@ -14,6 +15,7 @@
 #include "wt/net/Socket.h"
 #include "wt/net/Telnet.h"
 
+#include <QPointer>
 #include <QTreeWidget>
 #include <QComboBox>
 #include <QLineEdit>
@@ -413,6 +415,33 @@ private Q_SLOTS:
         again.addResult(QStringLiteral("config"), wt::session::importSshConfig("Host gate\nHost other\n"));
         QCOMPARE(again.list()->topLevelItem(0)->checkState(0), Qt::Unchecked);
         QCOMPARE(again.list()->topLevelItem(1)->checkState(0), Qt::Checked);
+    }
+
+    void networkToolsFindOpenPorts() {
+        using Ports = QList<quint16>;
+        QCOMPARE(NetworkToolsDialog::parsePorts(QStringLiteral("80, 22;8000-8002 22")), (Ports{22, 80, 8000, 8001, 8002}));
+        for (const char* bad : {"0", "70000", "5-1", "a", "1-2-3", "-5"}) {
+            QVERIFY(NetworkToolsDialog::parsePorts(QString::fromLatin1(bad)).isEmpty());
+        }
+        QCOMPARE(NetworkToolsDialog::wakeOnLanPacket(QStringLiteral("00-11:22:33:44:ff")).size(), 102);
+        QVERIFY(NetworkToolsDialog::wakeOnLanPacket(QStringLiteral("00:11")).isEmpty());
+
+        wt::net::Socket open;
+        wt::net::Socket reserved; // a free port: bound, then closed again
+        std::uint16_t openPort = 0;
+        std::uint16_t closedPort = 0;
+        QVERIFY(wt::net::listenLoopback(0, open, openPort).isOk());
+        QVERIFY(wt::net::listenLoopback(0, reserved, closedPort).isOk());
+        reserved.close();
+        QPointer<NetworkToolsDialog> dialog(new NetworkToolsDialog(QString()));
+        dialog->scan(QStringLiteral("127.0.0.1"), {std::min(openPort, closedPort), std::max(openPort, closedPort)});
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog->isScanning(), 10000);
+        QCOMPARE(dialog->openPorts()->topLevelItemCount(), 1);
+        QCOMPARE(dialog->openPorts()->topLevelItem(0)->text(0), QString::number(openPort));
+        // Closing in the middle of a scan leaves the threads to end by themselves.
+        dialog->scan(QStringLiteral("127.0.0.1"), NetworkToolsDialog::parsePorts(QStringLiteral("1-2000")));
+        delete dialog.data();
+        QTest::qWait(50);
     }
 
     void externalSessionsBuildSafeCommands() {
