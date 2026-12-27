@@ -26,6 +26,8 @@ public:
     SearchBar* searchBar() const { return m_searchBar; }
     TransferBar* transferBar() const { return m_transferBar; }
     QString downloadDirectory() const;
+    // Where the shell is, as it reports with OSC 7; empty if it does not.
+    QString reportedDirectory() const;
 
     // Starts a local process.
     bool startLocal(const TerminalSession::Options& options);

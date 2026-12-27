@@ -6,6 +6,8 @@
 #include "TerminalWidget.h"
 
 #include <algorithm>
+#include <limits>
+#include <set>
 #include <utility>
 
 using wt::terminal::TmuxLayout;
@@ -19,17 +21,28 @@ TmuxBackend* backendOf(const TerminalPane* pane) {
 
 constexpr int kHandle = 3; // splitter handle, see TerminalTab
 
-// How many panes sit next to each other (or on top of each other) at most.
-int panesAcross(const TmuxLayout& layout, bool vertical) {
+// How many panes one meets on the ways across the window: with a single pane at the left and two on
+// top of each other at the right, one or two from top to bottom.
+std::set<int> panesAcross(const TmuxLayout& layout, bool vertical) {
     if (layout.isPane()) {
-        return 1;
+        return {1};
     }
-    int count = 0;
+    std::set<int> counts;
     for (const TmuxLayout& child : layout.children) {
-        const int n = panesAcross(child, vertical);
-        count = layout.vertical == vertical ? count + n : std::max(count, n);
+        const std::set<int> more = panesAcross(child, vertical);
+        if (layout.vertical != vertical || counts.empty()) {
+            counts.insert(more.begin(), more.end());
+            continue;
+        }
+        std::set<int> sums;
+        for (const int count : counts) {
+            for (const int n : more) {
+                sums.insert(count + n);
+            }
+        }
+        counts = std::move(sums);
     }
-    return count;
+    return counts;
 }
 
 // The pixels a part of the window needs to show all its cells.
@@ -340,9 +353,14 @@ void TmuxClient::updateSize() {
     m_frame = first->size() - first->terminal()->viewport()->size();
     const QSize cell = first->terminal()->cellSize();
     // Computed from the whole tab, not from the panes: their sizes depend on tmux's answer.
+    // tmux separates panes by one cell, which is not as wide as a handle and a frame. So each way across
+    // the window has room for another number of cells, and the smallest one counts.
     const auto cells = [&](int pixels, int frame, int cellPixels, bool vertical) {
-        const int count = panesAcross(window->layout, vertical);
-        return (pixels - count * frame - (count - 1) * kHandle) / cellPixels + count - 1;
+        int fitting = std::numeric_limits<int>::max();
+        for (const int count : panesAcross(window->layout, vertical)) {
+            fitting = std::min(fitting, (pixels - count * frame - (count - 1) * kHandle) / cellPixels + count - 1);
+        }
+        return fitting;
     };
     const QSize total = m_tabs.value(window->id)->size();
     const QSize size(cells(total.width(), m_frame.width(), cell.width(), false),

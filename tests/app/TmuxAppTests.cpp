@@ -117,17 +117,22 @@ private Q_SLOTS:
         QTRY_COMPARE(window.currentTab()->panes().size(), 3);
         TerminalPane* third = window.activePane();
         QCOMPARE(window.currentTab()->panes(), (QList<TerminalPane*>{first, second, third}));
-        QTest::qWait(500); // the sizes settle
-        for (const TerminalPane* pane : {first, second, third}) {
-            const QSize fits = pane->terminal()->fittingGrid();
-            const QSize has = grid(pane);
-            QVERIFY2(has.width() <= fits.width() && has.width() >= fits.width() - 3 && has.height() <= fits.height() &&
-                         has.height() >= fits.height() - 3,
-                     qPrintable(QStringLiteral("%1x%2 in %3x%4")
-                                    .arg(has.width())
-                                    .arg(has.height())
-                                    .arg(fits.width())
-                                    .arg(fits.height())));
+        // Whatever the size of the window is, no cell is cut off and little room is left over.
+        for (int extra = 0; extra < 24; extra += 3) {
+            window.resize(1000 + extra, 700 + extra);
+            QTest::qWait(400); // the sizes settle
+            for (const TerminalPane* pane : {first, second, third}) {
+                const QSize fits = pane->terminal()->fittingGrid();
+                const QSize has = grid(pane);
+                QVERIFY2(has.width() <= fits.width() && has.width() >= fits.width() - 3 &&
+                             has.height() <= fits.height() && has.height() >= fits.height() - 3,
+                         qPrintable(QStringLiteral("%1x%2 in %3x%4, +%5")
+                                        .arg(has.width())
+                                        .arg(has.height())
+                                        .arg(fits.width())
+                                        .arg(fits.height())
+                                        .arg(extra)));
+            }
         }
         type(third, "echo thi''rd\r");
         QTRY_VERIFY(screen(third).contains(QStringLiteral("third")));

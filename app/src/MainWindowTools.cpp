@@ -758,13 +758,12 @@ void MainWindow::receiveFiles(TerminalPane* pane) {
 }
 
 QString MainWindow::terminalDirectory(const TerminalPane* pane) {
-    const auto& terminal = pane->session()->terminal();
-    if (!terminal.workingDirectory().empty()) { // OSC 7
-        return QString::fromStdString(terminal.workingDirectory());
+    if (const QString reported = pane->reportedDirectory(); !reported.isEmpty()) {
+        return reported;
     }
     // Many servers put "user@host: directory" into the title instead.
     static const QRegularExpression title(QStringLiteral("^[^@\\s]+@[^:\\s]+:\\s*([~/].*)$"));
-    const auto match = title.match(QString::fromStdString(terminal.title()));
+    const auto match = title.match(QString::fromStdString(pane->session()->terminal().title()));
     return match.hasMatch() ? match.captured(1).trimmed() : QString();
 }
 

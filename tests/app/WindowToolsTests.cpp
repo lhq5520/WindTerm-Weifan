@@ -157,7 +157,7 @@ private Q_SLOTS:
         f.window.action(Action::LocalFiles)->trigger();
         LocalFilesPanel* files = f.window.localFiles();
         QVERIFY(files && files->isVisible());
-        f.backend->output("\x1b]7;file://" + folder.toUtf8() + "\x07");
+        f.backend->output("\x1b]7;" + QUrl::fromLocalFile(folder).toEncoded() + "\x07");
         QTRY_COMPARE(files->currentPath(), folder);
         // Browsing elsewhere is not undone by more output from the same directory.
         files->navigate(folder + QStringLiteral("/sub dir"));

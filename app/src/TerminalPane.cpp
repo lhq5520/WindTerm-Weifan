@@ -119,9 +119,21 @@ wt::session::PaneState TerminalPane::paneState() const {
             state.arguments.push_back(argument.toStdString());
         }
     }
-    const std::string& cwd = m_session->terminal().workingDirectory();
-    state.workingDirectory = !cwd.empty() ? cwd : m_localOptions.workingDirectory.toStdString();
+    const QString cwd = reportedDirectory();
+    state.workingDirectory = (cwd.isEmpty() ? m_localOptions.workingDirectory : cwd).toStdString();
     return state;
+}
+
+QString TerminalPane::reportedDirectory() const {
+    QString directory = QString::fromStdString(m_session->terminal().workingDirectory());
+#ifdef Q_OS_WIN
+    // file:///C:/path. A remote path stays as it is: SFTP servers on Windows want the slash.
+    if (!isRemote() && directory.size() >= 3 && directory.at(0) == QLatin1Char('/') && directory.at(1).isLetter() &&
+        directory.at(2) == QLatin1Char(':')) {
+        directory.remove(0, 1);
+    }
+#endif
+    return directory;
 }
 
 bool TerminalPane::startLocal(const TerminalSession::Options& options) {

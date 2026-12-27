@@ -591,8 +591,8 @@ TerminalPane* MainWindow::splitActive(Qt::Orientation orientation) {
     } else {
         TerminalSession::Options options;
         // Start where the current shell is (OSC 7), like most terminals do.
-        const std::string& cwd = current->session()->terminal().workingDirectory();
-        options.workingDirectory = cwd.empty() ? QDir::homePath() : QString::fromStdString(cwd);
+        const QString cwd = current->reportedDirectory();
+        options.workingDirectory = cwd.isEmpty() ? QDir::homePath() : cwd;
         ok = startPaneLocal(pane, options);
     }
     if (!ok) {

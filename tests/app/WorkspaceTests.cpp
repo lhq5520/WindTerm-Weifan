@@ -170,7 +170,8 @@ private Q_SLOTS:
         TerminalPane* pane = window->splitActive(Qt::Horizontal);
         QTRY_VERIFY_WITH_TIMEOUT(pane->session()->isRunning(), 5000);
         pane->session()->sendBytes("pwd\r");
-        QTRY_VERIFY_WITH_TIMEOUT(unwrappedScreen(*pane->session()).contains(work.path()), 5000);
+        // The login shell of the user, whose startup files can take a while on a busy machine.
+        QTRY_VERIFY_WITH_TIMEOUT(unwrappedScreen(*pane->session()).contains(work.path()), 20000);
     }
 
     void searchHighlightsAndSteps() {
