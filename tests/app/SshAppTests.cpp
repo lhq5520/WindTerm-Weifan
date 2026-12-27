@@ -1,6 +1,8 @@
+#include <algorithm>
 // GUI integration tests for SSH sessions, the credential vault, reconnects and the SFTP browser,
 // against an unprivileged OpenSSH server (see tests/support/SshdFixture.h).
 
+#include "TextFileEditor.h"
 #include "AppContext.h"
 #include "MainWindow.h"
 #include "SessionDialogs.h"
@@ -18,6 +20,12 @@
 
 #include "wt/platform/Files.h"
 
+#include <QApplication>
+#include <QTimer>
+#include <QPushButton>
+#include <QPointer>
+#include <QPlainTextEdit>
+#include <QMessageBox>
 #include <QCheckBox>
 #include <QFileInfo>
 #include <QLineEdit>
@@ -395,6 +403,67 @@ private Q_SLOTS:
 
         w->action(Action::ToggleFileBrowser)->trigger();
         QVERIFY(!w->action(Action::ToggleFileBrowser)->isChecked());
+    }
+
+    void remoteFilesAreEditedAndTheBrowserFollows() {
+        auto w = window(makeContext());
+        TerminalPane* pane = w->openProfile(profile(QStringLiteral("edit")));
+        QTRY_VERIFY_WITH_TIMEOUT(isConnected(pane), 15000);
+        const QString remoteDir = QFileInfo(QString::fromStdString(m_sshd.dir())).canonicalFilePath();
+        const QString remoteFile = remoteDir + QStringLiteral("/conf.txt");
+        QVERIFY(wt::platform::writeFileAtomic(remoteFile.toStdString(), "a=1\r\nb=2\r\n").isOk());
+        w->action(Action::ToggleFileBrowser)->trigger();
+        SftpPanel* panel = w->fileBrowser();
+        QTRY_VERIFY_WITH_TIMEOUT(panel->isConnected() && !panel->isBusy(), 15000);
+
+        // The title says where the shell is.
+        pane->session()->terminal().feed("\x1b]2;me@box: " + remoteDir.toStdString() + "\x07");
+        Q_EMIT pane->session()->outputReceived();
+        QTRY_COMPARE_WITH_TIMEOUT(panel->currentPath(), remoteDir, 10000);
+
+        QSignalSpy opened(panel, &SftpPanel::editorOpened);
+        panel->editFile(QStringLiteral("conf.txt"));
+        QTRY_COMPARE_WITH_TIMEOUT(opened.size(), 1, 10000);
+        QPointer<TextFileEditor> editor(opened.first().at(0).value<TextFileEditor*>());
+        QCOMPARE(editor->editor()->toPlainText(), QStringLiteral("a=1\nb=2\n"));
+        editor->editor()->insertPlainText(QStringLiteral("# new\n"));
+        QVERIFY(editor->isModified());
+        editor->save();
+        QTRY_VERIFY_WITH_TIMEOUT(!editor->isModified(), 10000);
+        QCOMPARE(wt::platform::readFile(remoteFile.toStdString()).value_or(""), std::string("# new\r\na=1\r\nb=2\r\n"));
+
+        // Somebody else changes the file: saving asks, and "No" keeps their version.
+        QVERIFY(wt::platform::writeFileAtomic(remoteFile.toStdString(), "theirs").isOk());
+        QMessageBox::StandardButton answer = QMessageBox::No;
+        int questions = 0;
+        QTimer clicker;
+        connect(&clicker, &QTimer::timeout, this, [&] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                ++questions;
+                box->button(answer)->click();
+            }
+        });
+        clicker.start(50);
+        editor->editor()->insertPlainText(QStringLiteral("x"));
+        editor->save();
+        QTRY_COMPARE_WITH_TIMEOUT(questions, 1, 10000);
+        QCOMPARE(wt::platform::readFile(remoteFile.toStdString()).value_or(""), std::string("theirs"));
+        QVERIFY(editor->isModified());
+        answer = QMessageBox::Yes;
+        editor->save();
+        QTRY_VERIFY_WITH_TIMEOUT(!editor->isModified(), 10000);
+        QVERIFY(wt::platform::readFile(remoteFile.toStdString()).value_or("").starts_with("# new\r\nxa=1"));
+        clicker.stop();
+        editor->close();
+
+        // Files that are not text are refused.
+        QVERIFY(wt::platform::writeFileAtomic((remoteDir + QStringLiteral("/blob")).toStdString(), std::string("\0\1", 2)).isOk());
+        QSignalSpy finished(panel, &SftpPanel::operationFinished);
+        panel->editFile(QStringLiteral("blob"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::any_of(finished.begin(), finished.end(),
+                                             [](const auto& result) { return !result.at(0).toBool(); }),
+                                 10000);
+        QCOMPARE(opened.size(), 1);
     }
 };
 

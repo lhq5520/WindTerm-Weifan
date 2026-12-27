@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "CommandPalette.h"
 #include "CommandSender.h"
+#include "LocalFilesPanel.h"
 #include "LockScreen.h"
 #include "MainWindow.h"
 #include "PasteDialog.h"
@@ -14,6 +15,9 @@
 #include "TransferBar.h"
 #include "TransferDialog.h"
 
+#ifdef WT_HAVE_SSH
+#include "ssh/SftpPanel.h"
+#endif
 #include "wt/session/Settings.h"
 
 #include <QRegularExpression>
@@ -25,6 +29,7 @@
 #include <QDialog>
 #include <QDockWidget>
 #include <QEvent>
+#include <QFileInfo>
 #include <QInputDialog>
 #include <QLabel>
 #include <QMenu>
@@ -725,20 +730,106 @@ void MainWindow::receiveFiles(TerminalPane* pane) {
     }
 }
 
-void MainWindow::onFilesDropped(TerminalPane* pane, const QStringList& files) {
-    auto insertPaths = [pane, files] {
-        QStringList quoted;
-        for (const QString& file : files) {
-            quoted << quoteForShell(file);
-        }
-        pane->terminal()->paste(quoted.join(QLatin1Char(' ')) + QLatin1Char(' '));
-    };
+QString MainWindow::terminalDirectory(const TerminalPane* pane) {
+    const auto& terminal = pane->session()->terminal();
+    if (!terminal.workingDirectory().empty()) { // OSC 7
+        return QString::fromStdString(terminal.workingDirectory());
+    }
+    // Many servers put "user@host: directory" into the title instead.
+    static const QRegularExpression title(QStringLiteral("^[^@\\s]+@[^:\\s]+:\\s*([~/].*)$"));
+    const auto match = title.match(QString::fromStdString(terminal.title()));
+    return match.hasMatch() ? match.captured(1).trimmed() : QString();
+}
+
+void MainWindow::followDirectory() {
+    TerminalPane* pane = activePane();
+    if (!pane) {
+        return;
+    }
+    const QString directory = terminalDirectory(pane);
+    // Compare with the pane, too: another tab may be in a directory of the same name.
+    const QString key = QString::number(reinterpret_cast<quintptr>(pane)) + directory;
+    const bool byUser = sender() != &m_followTimer;
+    if (directory.isEmpty() || (key == m_followed && !byUser)) {
+        return;
+    }
     if (!pane->isRemote()) {
-        insertPaths(); // the program sees the same files
+        if (m_localFiles && m_localDock->isVisible() && m_localFiles->currentPath() != directory &&
+            QFileInfo(directory).isDir()) {
+            m_localFiles->navigate(directory);
+        }
+        m_followed = key;
+        return;
+    }
+#ifdef WT_HAVE_SSH
+    if (m_fileBrowser && m_fileDock->isVisible() && !m_fileBrowser->isBusy()) {
+        m_fileBrowser->followTo(directory);
+        m_followed = key;
+    }
+#endif
+}
+
+void MainWindow::setLocalFilesVisible(bool visible) {
+    if (visible && !m_localDock) {
+        m_localDock = new QDockWidget(tr("Local Files"), this);
+        m_localDock->setObjectName(QStringLiteral("LocalFilesDock"));
+        m_localFiles = new LocalFilesPanel(m_localDock);
+        m_localDock->setWidget(m_localFiles);
+        addDockWidget(Qt::LeftDockWidgetArea, m_localDock);
+        trackDock(m_localDock, Action::LocalFiles);
+        connect(m_localFiles, &LocalFilesPanel::errorOccurred, this,
+                [this](const QString& message) { statusBar()->showMessage(message, 8000); });
+        connect(m_localFiles, &LocalFilesPanel::insertRequested, this, [this](const QStringList& files) {
+            if (TerminalPane* pane = activePane()) {
+                insertPaths(pane, files);
+            }
+        });
+        connect(m_localFiles, &LocalFilesPanel::terminalRequested, this, [this](const QString& directory) {
+            TerminalPane* pane = createPane();
+            addTab(pane);
+            TerminalSession::Options options;
+            options.workingDirectory = directory;
+#ifdef Q_OS_MACOS
+            options.loginShell = true;
+#endif
+            if (!startPaneLocal(pane, options)) {
+                reportError(m_errorString);
+            }
+        });
+#ifdef WT_HAVE_SSH
+        connect(m_localFiles, &LocalFilesPanel::menuAboutToShow, this,
+                [this] { m_localFiles->setUploadEnabled(m_fileBrowser && m_fileBrowser->isConnected()); });
+        connect(m_localFiles, &LocalFilesPanel::uploadRequested, this, [this](const QStringList& files) {
+            if (m_fileBrowser && m_fileBrowser->isConnected()) {
+                m_fileBrowser->uploadFiles(files);
+            }
+        });
+#endif
+    }
+    showDock(m_localDock, Action::LocalFiles, visible);
+    if (visible) {
+        m_followed.clear();
+        followDirectory();
+    }
+}
+
+void MainWindow::insertPaths(TerminalPane* pane, const QStringList& files) {
+    QStringList quoted;
+    for (const QString& file : files) {
+        quoted << quoteForShell(file);
+    }
+    pane->terminal()->paste(quoted.join(QLatin1Char(' ')) + QLatin1Char(' '));
+    pane->terminal()->setFocus();
+}
+
+void MainWindow::onFilesDropped(TerminalPane* pane, const QStringList& files) {
+    if (!pane->isRemote()) {
+        insertPaths(pane, files); // the program sees the same files
         return;
     }
     QMenu menu(this);
     connect(menu.addAction(tr("Send with ZMODEM (rz)...")), &QAction::triggered, this, [this, pane, files] { sendFiles(pane, files); });
-    connect(menu.addAction(tr("Insert the Paths")), &QAction::triggered, this, insertPaths);
+    connect(menu.addAction(tr("Insert the Paths")), &QAction::triggered, this,
+            [this, pane, files] { insertPaths(pane, files); });
     menu.exec(QCursor::pos());
 }

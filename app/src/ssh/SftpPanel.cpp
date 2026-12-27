@@ -1,11 +1,18 @@
 #include "SftpPanel.h"
 
 #include "GuiInteraction.h"
+#include "TextFileEditor.h"
+
+#include "wt/platform/Files.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QDragEnterEvent>
+#include <QFile>
+#include <QProcess>
+#include <QTemporaryDir>
+#include <QTimer>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -126,6 +133,12 @@ SftpPanel::SftpPanel(QWidget* parent)
     for (QToolButton* button : {up, refresh, home, mkdir, upload, download, remove}) {
         bar->addWidget(button);
     }
+    m_follow = toolButton(tr("Follow"), tr("Show the directory the terminal is in"), this);
+    m_follow->setObjectName(QStringLiteral("followTerminal"));
+    m_follow->setCheckable(true);
+    m_follow->setChecked(true);
+    connect(m_follow, &QToolButton::toggled, this, &SftpPanel::followChanged);
+    bar->addWidget(m_follow);
     bar->addStretch(1);
     layout->addLayout(bar);
     m_pathEdit->setObjectName(QStringLiteral("remotePath"));
@@ -157,11 +170,17 @@ SftpPanel::SftpPanel(QWidget* parent)
     connect(m_list, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
         if (item->data(0, Qt::UserRole).toBool()) {
             navigate(QString::fromStdString(wt::ssh::joinRemotePath(m_path.toStdString(), item->text(0).toStdString())));
+        } else {
+            editFile(item->text(0));
         }
     });
     connect(m_list, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         QMenu menu(this);
         menu.addAction(tr("Download..."), this, &SftpPanel::chooseDownloadTarget);
+        const QList<QTreeWidgetItem*> chosen = m_list->selectedItems();
+        if (chosen.size() == 1 && !chosen.first()->data(0, Qt::UserRole).toBool()) {
+            menu.addAction(tr("Edit"), this, [this, name = chosen.first()->text(0)] { editFile(name); });
+        }
         menu.addAction(tr("Rename..."), this, &SftpPanel::promptRename);
         menu.addAction(tr("Delete"), this, &SftpPanel::confirmAndRemove);
         menu.addSeparator();
@@ -252,6 +271,7 @@ void SftpPanel::connectTo(const SshPlan& plan, QWidget* dialogParent) {
             panel->m_connected = ok;
             panel->setBusy(panel->m_pending > 0, ok ? QString() : message);
             if (ok) {
+                panel->m_home = path;
                 panel->showEntries(path, entries);
                 Q_EMIT panel->connectedTo(path);
             }
@@ -274,9 +294,12 @@ void SftpPanel::disconnectFromServer() {
 }
 
 void SftpPanel::enqueue(const QString& description, std::function<wt::core::Status()> job,
-                        std::function<void()> onSuccess) {
+                        std::function<void()> onSuccess, std::function<void(const QString&)> onFailure) {
     if (!m_worker || !m_connected) {
         Q_EMIT operationFinished(false, tr("Not connected"));
+        if (onFailure) {
+            onFailure(tr("Not connected"));
+        }
         return;
     }
     ++m_pending;
@@ -284,11 +307,12 @@ void SftpPanel::enqueue(const QString& description, std::function<wt::core::Stat
     QPointer<SftpPanel> self(this);
     Worker* worker = m_worker.get();
     const quint64 generation = m_generation;
-    worker->post([self, worker, generation, job = std::move(job), onSuccess = std::move(onSuccess)] {
+    worker->post([self, worker, generation, job = std::move(job), onSuccess = std::move(onSuccess),
+                  onFailure = std::move(onFailure)] {
         const wt::core::Status status = worker->sftp ? job() : wt::core::Status::error("not connected");
         const bool ok = status.isOk();
         const QString message = QString::fromStdString(status.message());
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, ok, message, onSuccess] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, ok, message, onSuccess, onFailure] {
             SftpPanel* panel = self.data();
             if (!panel || panel->m_generation != generation) {
                 return;
@@ -297,6 +321,8 @@ void SftpPanel::enqueue(const QString& description, std::function<wt::core::Stat
             panel->setBusy(panel->m_pending > 0, ok ? tr("Done") : message);
             if (ok && onSuccess) {
                 onSuccess();
+            } else if (!ok && onFailure) {
+                onFailure(message);
             }
             Q_EMIT panel->operationFinished(ok, message);
         });
@@ -562,4 +588,171 @@ void SftpPanel::dropEvent(QDropEvent* event) {
     }
     uploadFiles(files);
     event->acceptProposedAction();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Editing
+
+void SftpPanel::editFile(const QString& name) {
+    if (!m_worker || !m_connected) {
+        return;
+    }
+    if (!m_editDirectory) {
+        m_editDirectory = std::make_unique<QTemporaryDir>(); // private to the user
+    }
+    // Every file in a directory of its own, so that editors show its real name.
+    const QString folder = m_editDirectory->filePath(QString::number(++m_editCount));
+    QDir().mkpath(folder);
+    QString localName = name;
+    localName.replace(QLatin1Char('\\'), QLatin1Char('_')).replace(QLatin1Char(':'), QLatin1Char('_'));
+    auto file = std::make_shared<EditedFile>();
+    file->remote = wt::ssh::joinRemotePath(m_path.toStdString(), name.toStdString());
+    file->local = QDir(folder).filePath(localName).toStdString();
+    file->generation = m_generation;
+    Worker* worker = m_worker.get();
+    enqueue(
+        tr("Opening %1...").arg(name),
+        [worker, file] {
+            SftpEntry info;
+            if (auto status = worker->sftp->stat(file->remote, info); !status) {
+                return status;
+            }
+            if (info.size > static_cast<std::uint64_t>(TextFileEditor::kMaxSize)) {
+                return wt::core::Status::error("the file is too large to edit; download it instead");
+            }
+            file->size = info.size;
+            file->modified = info.modified;
+            return worker->sftp->download(file->remote, file->local);
+        },
+        [this, file] { openEdited(file); });
+}
+
+void SftpPanel::openEdited(const std::shared_ptr<EditedFile>& file) {
+    const QString local = QString::fromStdString(file->local);
+    const QString name = QFileInfo(local).fileName();
+    QFile::setPermissions(local, QFile::ReadOwner | QFile::WriteOwner);
+    if (m_externalEditor.isEmpty()) {
+        QFile data(local);
+        const QByteArray contents = data.open(QIODevice::ReadOnly) ? data.readAll() : QByteArray();
+        if (!TextFileEditor::canEdit(contents)) {
+            const QString message = tr("%1 is not a text file").arg(name);
+            m_status->setText(message);
+            Q_EMIT operationFinished(false, message);
+            return;
+        }
+        auto* editor = new TextFileEditor(name, contents, this);
+        connect(editor, &TextFileEditor::saveRequested, this, [this, file, editor](const QByteArray& bytes) {
+            const auto status = wt::platform::writeFileAtomic(
+                file->local, {bytes.constData(), static_cast<std::size_t>(bytes.size())}, true);
+            if (!status) {
+                editor->saveFinished(QString::fromStdString(status.message()));
+                return;
+            }
+            QPointer<TextFileEditor> guarded(editor);
+            uploadEdited(file, false, [guarded](const QString& error) {
+                if (guarded) {
+                    guarded->saveFinished(error);
+                }
+            });
+        });
+        editor->show();
+        Q_EMIT editorOpened(editor);
+        return;
+    }
+    QStringList arguments = QProcess::splitCommand(m_externalEditor);
+    const QString program = arguments.isEmpty() ? QString() : arguments.takeFirst();
+    arguments << local;
+    if (!QProcess::startDetached(program, arguments)) {
+        Q_EMIT operationFinished(false, tr("%1 did not start").arg(program));
+        return;
+    }
+    // Editors save in different ways (in place, or by replacing the file), so look at the result.
+    auto* watch = new QTimer(this);
+    watch->setInterval(1000);
+    auto last = std::make_shared<std::pair<QDateTime, qint64>>(QFileInfo(local).lastModified(), QFileInfo(local).size());
+    auto uploading = std::make_shared<bool>(false);
+    connect(watch, &QTimer::timeout, this, [this, watch, file, local, last, uploading] {
+        if (file->generation != m_generation) {
+            watch->deleteLater();
+            return;
+        }
+        const QFileInfo info(local);
+        const auto now = std::make_pair(info.lastModified(), info.size());
+        if (*uploading || !info.exists() || now == *last) {
+            return;
+        }
+        *last = now;
+        *uploading = true;
+        uploadEdited(file, false, [this, uploading, name = info.fileName()](const QString& error) {
+            *uploading = false;
+            m_status->setText(error.isEmpty() ? tr("%1 was saved on the server").arg(name)
+                                              : tr("%1 was not saved: %2").arg(name, error));
+        });
+    });
+    watch->start();
+}
+
+void SftpPanel::uploadEdited(const std::shared_ptr<EditedFile>& file, bool force,
+                             std::function<void(const QString&)> done) {
+    if (file->generation != m_generation) { // never write to another server
+        done(tr("the connection this file came from is closed"));
+        return;
+    }
+    Worker* worker = m_worker.get();
+    auto conflict = std::make_shared<bool>(false);
+    enqueue(
+        tr("Saving %1...").arg(QFileInfo(QString::fromStdString(file->local)).fileName()),
+        [worker, file, force, conflict] {
+            SftpEntry info;
+            if (!force && worker->sftp->stat(file->remote, info).isOk() &&
+                (info.size != file->size || info.modified != file->modified)) {
+                *conflict = true;
+                return wt::core::Status::error("the file was changed on the server");
+            }
+            if (auto status = worker->sftp->upload(file->local, file->remote); !status) {
+                return status;
+            }
+            if (worker->sftp->stat(file->remote, info).isOk()) {
+                file->size = info.size;
+                file->modified = info.modified;
+            }
+            return wt::core::Status::ok();
+        },
+        [done] { done({}); },
+        [this, file, conflict, done](const QString& error) {
+            if (!*conflict) {
+                done(error);
+                return;
+            }
+            const auto answer = QMessageBox::question(
+                this, tr("Save"),
+                tr("%1 was changed on the server since you opened it. Overwrite it with your version?")
+                    .arg(QString::fromStdString(file->remote)));
+            if (answer == QMessageBox::Yes) {
+                uploadEdited(file, true, done);
+            } else {
+                done(error);
+            }
+        });
+}
+
+bool SftpPanel::followsTerminal() const {
+    return m_follow->isChecked();
+}
+
+void SftpPanel::setFollowsTerminal(bool enabled) {
+    m_follow->setChecked(enabled);
+}
+
+void SftpPanel::followTo(const QString& path) {
+    if (!m_connected || m_busy || !followsTerminal() || path.isEmpty()) {
+        return;
+    }
+    QString wanted = path;
+    if (wanted == QLatin1String("~") || wanted.startsWith(QLatin1String("~/"))) {
+        wanted = m_home + wanted.mid(1);
+    }
+    if (wanted.startsWith(QLatin1Char('/')) && wanted != m_path) {
+        navigate(wanted);
+    }
 }

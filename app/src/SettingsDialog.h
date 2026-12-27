@@ -66,6 +66,7 @@ private:
     QCheckBox* m_logTimestamps = nullptr;
     QLineEdit* m_downloadDirectory = nullptr;
     QCheckBox* m_autoReceive = nullptr;
+    QLineEdit* m_editor = nullptr;
     QCheckBox* m_completion = nullptr;
     QSpinBox* m_completionPrefix = nullptr;
     std::vector<wt::session::TriggerRule> m_triggers;

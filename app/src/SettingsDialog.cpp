@@ -243,6 +243,11 @@ QWidget* SettingsDialog::createWindowPage() {
                           QStringLiteral("autoReceive"));
     form->addRow(tr("Save received files in:"), m_downloadDirectory);
     form->addRow(m_autoReceive);
+    m_editor = new QLineEdit(QString::fromStdString(m_original.transfer.editor), page);
+    m_editor->setObjectName(QStringLiteral("externalEditor"));
+    m_editor->setPlaceholderText(tr("Built-in editor"));
+    m_editor->setToolTip(tr("A command that opens the file given as its last argument, for example: code --wait"));
+    form->addRow(tr("Edit remote files with:"), m_editor);
     form->addRow(tr("Lock the screen when idle for:"), lockRow);
     form->addRow(QString(), m_lockStatus);
     return page;
@@ -506,6 +511,7 @@ Settings SettingsDialog::settings() const {
     s.knownHostsFile = m_knownHosts->text().trimmed().toStdString();
     s.transfer.downloadDirectory = m_downloadDirectory->text().trimmed().toStdString();
     s.transfer.autoReceive = m_autoReceive->isChecked();
+    s.transfer.editor = m_editor->text().trimmed().toStdString();
     s.logging.autoStart = m_logAutoStart->isChecked();
     s.logging.directory = m_logDirectory->text().trimmed().toStdString();
     s.logging.fileName = m_logFileName->text().trimmed().toStdString();

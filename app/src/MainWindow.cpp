@@ -93,6 +93,9 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
         syncPaneActions();
     });
     connect(m_context, &AppContext::settingsChanged, this, &MainWindow::applySettings);
+    m_followTimer.setSingleShot(true);
+    m_followTimer.setInterval(300);
+    connect(&m_followTimer, &QTimer::timeout, this, &MainWindow::followDirectory);
     connect(m_context, &AppContext::sessionsChanged, this, &MainWindow::rebuildSessionsMenu);
     connect(m_context, &AppContext::vaultLocked, this,
             [this] { statusBar()->showMessage(tr("The credential vault was locked"), 5000); });
@@ -301,6 +304,11 @@ TerminalPane* MainWindow::createPane() {
     });
     connect(pane->terminal(), &TerminalWidget::contextMenuAboutToShow, this,
             [this, pane](QMenu* menu) { contextMenuEntries(pane, menu); });
+    connect(pane->session(), &TerminalSession::outputReceived, this, [this, pane] {
+        if ((m_fileBrowser || m_localFiles) && pane == activePane()) {
+            m_followTimer.start(); // once the output pauses
+        }
+    });
     connect(pane->terminal(), &TerminalWidget::filesDropped, this,
             [this, pane](const QStringList& files) { onFilesDropped(pane, files); });
     connect(pane->terminal(), &TerminalWidget::localModeChanged, this, &MainWindow::syncLocalMode);
@@ -866,7 +874,7 @@ void MainWindow::triggerAction(Action id) {
         break;
     case Action::SendFile: sendFiles(pane, {}); break;
     case Action::ReceiveFile: receiveFiles(pane); break;
-    case Action::LocalFiles:
+    case Action::LocalFiles: setLocalFilesVisible(action(id)->isChecked()); break;
     case Action::RemoteMonitor:
     case Action::NetworkTools:
     case Action::Count_: break;
@@ -945,6 +953,7 @@ void MainWindow::createMenus() {
     session->addAction(action(Action::SendBreak));
     session->addAction(action(Action::PortForwarding));
     session->addAction(action(Action::ToggleFileBrowser));
+    session->addAction(action(Action::LocalFiles));
     session->addAction(action(Action::SendFile));
     session->addAction(action(Action::ReceiveFile));
     session->addSeparator();
@@ -1171,6 +1180,8 @@ void MainWindow::setFileBrowserVisible(bool visible) {
                 action(Action::ToggleFileBrowser)->setChecked(false);
             }
         });
+        connect(m_fileBrowser, &SftpPanel::connectedTo, this, &MainWindow::followDirectory);
+        connect(m_fileBrowser, &SftpPanel::followChanged, this, &MainWindow::followDirectory);
         connect(m_fileBrowser, &SftpPanel::operationFinished, this, [this](bool ok, const QString& message) {
             if (!ok && !message.isEmpty()) {
                 statusBar()->showMessage(tr("File browser: %1").arg(message), 8000);
@@ -1205,11 +1216,14 @@ void MainWindow::syncFileBrowser() {
         }
         return;
     }
+    m_fileBrowser->setExternalEditor(QString::fromStdString(m_context->settings().transfer.editor));
     const SshPlan plan = backend->currentPlan();
     if (m_fileBrowser->target() != plan.description || !m_fileBrowser->isConnected()) {
         if (!m_fileBrowser->isBusy() || m_fileBrowser->target() != plan.description) {
             m_fileBrowser->connectTo(plan, this);
         }
+    } else {
+        followDirectory();
     }
 #endif
 }

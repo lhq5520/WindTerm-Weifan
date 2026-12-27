@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "CommandPalette.h"
 #include "CommandSender.h"
+#include "LocalFilesPanel.h"
 #include "LockScreen.h"
 #include "MainWindow.h"
 #include "PasteDialog.h"
@@ -13,12 +14,16 @@
 #include "TerminalPane.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
+#include "TextFileEditor.h"
 
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QDesktopServices>
+#include <QDir>
+#include <QFileInfo>
+#include <QTemporaryDir>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMenu>
@@ -139,6 +144,42 @@ private Q_SLOTS:
         sender->editor()->setPlainText(QStringLiteral("x"));
         sender->send();
         QTRY_COMPARE(f.backend->written, QByteArray("x\rx\r"));
+    }
+
+    void localFilesPanelFollowsAndInserts() {
+        Fixture f;
+        QTemporaryDir dir;
+        const QString folder = QFileInfo(dir.path()).canonicalFilePath();
+        QDir(folder).mkdir(QStringLiteral("sub dir"));
+        f.window.action(Action::LocalFiles)->trigger();
+        LocalFilesPanel* files = f.window.localFiles();
+        QVERIFY(files && files->isVisible());
+        f.backend->output("\x1b]7;file://" + folder.toUtf8() + "\x07");
+        QTRY_COMPARE(files->currentPath(), folder);
+        // Browsing elsewhere is not undone by more output from the same directory.
+        files->navigate(folder + QStringLiteral("/sub dir"));
+        f.backend->output("more");
+        QTest::qWait(400);
+        QCOMPARE(files->currentPath(), folder + QStringLiteral("/sub dir"));
+        Q_EMIT files->insertRequested({folder + QStringLiteral("/sub dir")});
+        QVERIFY(f.backend->written.contains("/sub dir"));
+#ifndef Q_OS_WIN
+        QVERIFY(f.backend->written.startsWith('\'')); // quoted
+#endif
+        f.window.action(Action::LocalFiles)->trigger();
+        QVERIFY(!files->isVisible());
+    }
+
+    void textEditorKeepsTheFormatOfTheFile() {
+        QVERIFY(TextFileEditor::canEdit("a\nb"));
+        QVERIFY(!TextFileEditor::canEdit(QByteArray("a\0b", 3)));
+        QVERIFY(!TextFileEditor::canEdit("\xff\xfe"));
+        QVERIFY(!TextFileEditor::canEdit("a\r\nb\n")); // mixed line endings
+        for (const QByteArray& text : {QByteArray("a\nb\n"), QByteArray("\xEF\xBB\xBF" "a\r\nb"), QByteArray()}) {
+            TextFileEditor editor(QStringLiteral("x"), text);
+            QCOMPARE(editor.contents(), text);
+            QVERIFY(!editor.isModified());
+        }
     }
 
     void macroIsRecordedAndReplayed() {

@@ -18,6 +18,8 @@ add_library(wt_app STATIC
     src/ForwardEditDialog.h
     src/ImportDialog.cpp
     src/ImportDialog.h
+    src/LocalFilesPanel.cpp
+    src/LocalFilesPanel.h
     src/LockScreen.cpp
     src/LockScreen.h
     src/MainWindow.cpp
@@ -49,6 +51,8 @@ add_library(wt_app STATIC
     src/TerminalWidget.cpp
     src/TerminalWidgetExtras.cpp
     src/TerminalWidget.h
+    src/TextFileEditor.cpp
+    src/TextFileEditor.h
     src/TransferBar.cpp
     src/TransferBar.h
     src/TransferDialog.cpp

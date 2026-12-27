@@ -63,6 +63,7 @@ struct LoggingSettings {
 struct TransferSettings {
     std::string downloadDirectory; // empty: the user's download folder
     bool autoReceive = false;      // take files from `sz` without asking
+    std::string editor;            // command for remote files, empty: the built-in editor
 
     friend bool operator==(const TransferSettings&, const TransferSettings&) = default;
 };

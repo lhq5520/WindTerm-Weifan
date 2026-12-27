@@ -18,7 +18,9 @@ class QLabel;
 class QLineEdit;
 class QProgressBar;
 class QToolButton;
+class QTemporaryDir;
 class QTreeWidget;
+class TextFileEditor;
 
 // Remote file browser over SFTP. It opens its own SSH connection (with the secrets the terminal
 // session already used) and runs all file operations on a worker thread, one at a time.
@@ -51,12 +53,23 @@ public:
     void removeEntries(const QStringList& names);
     void renameEntry(const QString& from, const QString& to);
     void cancelTransfer();
+    // Opens a file of the current directory in the built-in editor, or with the external one;
+    // saving uploads it again, unless it changed on the server meanwhile (then the user is asked).
+    void editFile(const QString& name);
+    // A program (with arguments) to edit files with; empty: the built-in editor.
+    void setExternalEditor(const QString& command) { m_externalEditor = command; }
+    // Shows the directory the terminal is in. `~` stands for the home directory.
+    void followTo(const QString& path);
+    bool followsTerminal() const;
+    void setFollowsTerminal(bool enabled);
 
 Q_SIGNALS:
     void connectedTo(const QString& home);
     void listed(const QString& path);
     // A queued operation completed; `ok` false with an error message on failure.
     void operationFinished(bool ok, const QString& message);
+    void editorOpened(TextFileEditor* editor);
+    void followChanged(bool enabled);
     void busyChanged(bool busy);
 
 protected:
@@ -67,10 +80,19 @@ private:
     struct Worker;
     using Job = std::function<void()>;
     void enqueue(const QString& description, std::function<wt::core::Status()> job,
-                 std::function<void()> onSuccess = {});
+                 std::function<void()> onSuccess = {}, std::function<void(const QString&)> onFailure = {});
     void showEntries(const QString& path, const std::vector<wt::ssh::SftpEntry>& entries);
     void setBusy(bool busy, const QString& text = {});
     void onProgress(quint64 done, quint64 total);
+    struct EditedFile { // on the server, as it was when it was read or written last
+        std::string remote;
+        std::string local;
+        std::uint64_t size = 0;
+        std::int64_t modified = 0;
+        quint64 generation = 0; // the connection it came from
+    };
+    void openEdited(const std::shared_ptr<EditedFile>& file);
+    void uploadEdited(const std::shared_ptr<EditedFile>& file, bool force, std::function<void(const QString&)> done);
     QStringList selectedNames() const;
     void confirmAndRemove();
     void promptRename();
@@ -87,6 +109,11 @@ private:
     QToolButton* m_cancel;
     QString m_path;
     QString m_target;
+    QString m_home;
+    QString m_externalEditor;
+    QToolButton* m_follow = nullptr;
+    std::unique_ptr<QTemporaryDir> m_editDirectory; // copies of the files being edited
+    int m_editCount = 0;
     bool m_connected = false;
     bool m_busy = false;
     int m_pending = 0;

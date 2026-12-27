@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 
+class LocalFilesPanel;
 class AppContext;
 class QDockWidget;
 class LockScreen;
@@ -65,6 +66,7 @@ public:
     TerminalWidget* terminalWidget() const;
     QAction* action(wt::session::Action action) const { return m_actions.value(static_cast<int>(action)); }
     // The SFTP file browser (created on first use; null in builds without SSH).
+    LocalFilesPanel* localFiles() const { return m_localFiles; }
     SftpPanel* fileBrowser() const { return m_fileBrowser; }
     static bool sshSupported();
 
@@ -83,6 +85,11 @@ public Q_SLOTS:
     void importSessions();
     void sendFiles(TerminalPane* pane, const QStringList& files);
     void receiveFiles(TerminalPane* pane);
+    void setLocalFilesVisible(bool visible);
+    void insertPaths(TerminalPane* pane, const QStringList& files);
+    static QString terminalDirectory(const TerminalPane* pane);
+    // Lets the file panels show the directory of the active terminal.
+    void followDirectory();
     void onFilesDropped(TerminalPane* pane, const QStringList& files);
     void reconnectActive();
     // Telnet BREAK / serial break condition on the active pane.
@@ -183,6 +190,10 @@ private:
 
     CommandPalette* m_palette = nullptr;
     QDockWidget* m_senderDock = nullptr;
+    QDockWidget* m_localDock = nullptr;
+    LocalFilesPanel* m_localFiles = nullptr;
+    QTimer m_followTimer;
+    QString m_followed; // the directory shown last, so that browsing elsewhere is not undone
     CommandSender* m_sender = nullptr;
     QuickBar* m_quickBar = nullptr;
     QPointer<LockScreen> m_lockScreen;
