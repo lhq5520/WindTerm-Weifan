@@ -67,6 +67,12 @@ enum class Action {
     LocalFiles,
     RemoteMonitor,
     NetworkTools,
+    CommandOutline,
+    PreviousCommand,
+    NextCommand,
+    ToggleFold,
+    FoldAll,
+    UnfoldAll,
     Count_ // number of actions; not an action
 };
 

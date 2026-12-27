@@ -140,6 +140,25 @@ public:
     // trimmed: what the user typed after a prompt.
     std::string textFrom(GridPoint start) const;
 
+    // The commands run at shell prompts, oldest first: found through the marks above, or reported
+    // by the view (which sees what the user types) for shells without the integration. They follow
+    // their text through resizes and go away with it.
+    struct Command {
+        GridPoint start; // of the text the user typed
+        std::int64_t promptRow = 0;
+        std::string text;
+        std::int64_t time = 0; // milliseconds since the epoch
+        std::optional<int> exitCode;
+        bool folded = false; // the view hides its output
+    };
+    const std::vector<Command>& commands() const { return m_commands; }
+    std::uint64_t commandsRevision() const { return m_commandsRevision; } // changes with the list
+    void markCommand(GridPoint start);
+    void setCommandFolded(std::size_t index, bool folded);
+    // Rows between the command line and the next prompt (or the cursor, for the last command);
+    // empty if there are none.
+    std::optional<std::pair<std::int64_t, std::int64_t>> commandOutput(std::size_t index) const;
+
     // Images on the screen: sixel images (DCS q) and kitty graphics placements, anchored to
     // absolute rows so they scroll with the text. Images on the alternate screen go away with
     // it; erasing the display, resizing to another width and RIS remove them, and they are
@@ -401,6 +420,9 @@ private:
     std::vector<std::string> m_titleStack; // XTWINOPS 22/23
     std::string m_workingDirectory;
     ShellMarks m_shellMarks;
+    void dropCommands(std::int64_t from, std::int64_t before); // those that start outside [from, before)
+    std::vector<Command> m_commands;
+    std::uint64_t m_commandsRevision = 0;
     std::vector<Image> m_images;
     std::uint64_t m_nextImageId = 1;
     std::unordered_map<std::uint32_t, KittyImage> m_kittyImages;

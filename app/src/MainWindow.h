@@ -20,6 +20,7 @@
 class LocalFilesPanel;
 class TmuxClient;
 class MonitorPanel;
+class OutlinePanel;
 class AppContext;
 class QDockWidget;
 class LockScreen;
@@ -69,6 +70,7 @@ public:
     QAction* action(wt::session::Action action) const { return m_actions.value(static_cast<int>(action)); }
     // The SFTP file browser (created on first use; null in builds without SSH).
     MonitorPanel* monitor() const { return m_monitor; }
+    OutlinePanel* outline() const { return m_outline; }
     LocalFilesPanel* localFiles() const { return m_localFiles; }
     SftpPanel* fileBrowser() const { return m_fileBrowser; }
     static bool sshSupported();
@@ -92,6 +94,8 @@ public Q_SLOTS:
     void abandonTmux();
     void setMonitorVisible(bool visible);
     void syncMonitor(); // watches the machine of the active session
+    void setOutlineVisible(bool visible);
+    void syncOutline();
     void showNetworkTools();
     void setLocalFilesVisible(bool visible);
     void insertPaths(TerminalPane* pane, const QStringList& files);
@@ -202,6 +206,8 @@ private:
     LocalFilesPanel* m_localFiles = nullptr;
     QDockWidget* m_monitorDock = nullptr;
     MonitorPanel* m_monitor = nullptr;
+    QDockWidget* m_outlineDock = nullptr;
+    OutlinePanel* m_outline = nullptr;
     QList<TmuxClient*> m_tmux; // children
     QTimer m_followTimer;
     QString m_followed; // the directory shown last, so that browsing elsewhere is not undone

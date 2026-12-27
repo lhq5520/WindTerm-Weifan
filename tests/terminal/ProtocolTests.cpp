@@ -428,6 +428,60 @@ WT_TEST(osc133_shell_integration_marks) {
     WT_CHECK(!t.shellMarks().commandStart);
 }
 
+WT_TEST(commands_follow_their_text) {
+    Terminal t(5, 20, 100);
+    auto run = [&t](const std::string& command, int lines, int code) {
+        t.feed("\x1b]133;A\x07$ \x1b]133;B\x07" + command + "\r\n\x1b]133;C\x07");
+        for (int i = 0; i < lines; ++i) {
+            t.feed("output " + std::to_string(i) + "\r\n");
+        }
+        t.feed("\x1b]133;D;" + std::to_string(code) + "\x07");
+    };
+    run("make", 12, 0);
+    run("a rather long command line", 3, 2); // wraps
+    run("true", 0, 0);
+    t.feed("\x1b]133;A\x07$ \x1b]133;B\x07\r\n\x1b]133;C\x07\x1b]133;D;0\x07"); // an empty line is no command
+    t.feed("\x1b]133;A\x07$ \x1b]133;B\x07");
+    auto check = [&t] {
+        const auto& commands = t.commands();
+        WT_REQUIRE(commands.size() == 3u);
+        WT_CHECK_EQ(commands[1].text, std::string("a rather long command line"));
+        WT_CHECK(commands[1].exitCode == std::optional<int>(2));
+        WT_CHECK(commands[2].exitCode == std::optional<int>(0));
+        for (const auto& command : commands) {
+            WT_CHECK_EQ(t.textFrom(command.start), command.text);
+        }
+        const auto first = t.commandOutput(0);
+        WT_REQUIRE(first.has_value());
+        WT_CHECK_EQ(first->second - first->first, std::int64_t{11});
+        WT_CHECK_EQ(t.textFrom({first->first, 0}), std::string("output 0"));
+        const auto second = t.commandOutput(1);
+        WT_REQUIRE(second.has_value());
+        WT_CHECK_EQ(t.textFrom({second->first, 0}), std::string("output 0"));
+        WT_CHECK_EQ(t.textFrom({second->second, 0}), std::string("output 2"));
+    };
+    check();
+    for (const int columns : {9, 40, 13, 20}) {
+        t.resize(5, columns);
+        check();
+    }
+    t.setCommandFolded(0, true);
+    t.resize(5, 30);
+    WT_CHECK(t.commands()[0].folded);
+    // Without the shell's help the view marks the line; the same line only counts once.
+    t.feed("ls");
+    t.markCommand({t.screenStart() + t.cursor().row, 2});
+    t.markCommand({t.screenStart() + t.cursor().row, 2});
+    WT_CHECK_EQ(t.commands().size(), std::size_t{4});
+    WT_CHECK(!t.commandOutput(3));
+    t.feed("\r\nfile\r\n");
+    WT_CHECK(t.commandOutput(3).has_value());
+    t.feed(CSI "H" CSI "2J"); // clear: the commands on the screen are gone
+    WT_CHECK(t.commands().size() < 4u && !t.commands().empty());
+    t.clearScrollback();
+    WT_CHECK(t.commands().empty());
+}
+
 WT_TEST(grapheme_cluster_mode_2027) {
     Terminal t(4, 20);
     Recorder r;

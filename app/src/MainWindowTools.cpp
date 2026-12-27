@@ -8,6 +8,7 @@
 #include "LockScreen.h"
 #include "MainWindow.h"
 #include "MonitorPanel.h"
+#include "OutlinePanel.h"
 #include "NetworkToolsDialog.h"
 #include "PasteDialog.h"
 #include "QuickBar.h"
@@ -681,6 +682,17 @@ void MainWindow::contextMenuEntries(TerminalPane* pane, QMenu* menu) {
     }
     menu->addAction(action(Action::Find));
     menu->addAction(action(Action::LocalMode));
+    TerminalWidget* view = pane->terminal();
+    const std::int64_t row = view->currentRow();
+    if (const auto command = view->commandAt(row); command && pane->session()->terminal().commandOutput(*command)) {
+        menu->addSeparator();
+        menu->addAction(action(Action::ToggleFold));
+        menu->addAction(tr("Select Output"), view, [view, row] { view->selectOutput(row); });
+        menu->addAction(tr("Copy Output"), view, [view, row] {
+            view->selectOutput(row);
+            view->copySelection();
+        });
+    }
 }
 
 void MainWindow::setLocalMode(bool enabled) {
@@ -953,6 +965,28 @@ void MainWindow::showNetworkTools() {
     const bool serial = profile && profile->kind == wt::session::SessionKind::Serial;
     auto* dialog = new NetworkToolsDialog(profile && !serial ? pane->hostName() : QString(), this);
     dialog->show();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Command outline
+
+void MainWindow::setOutlineVisible(bool visible) {
+    if (visible && !m_outlineDock) {
+        m_outlineDock = new QDockWidget(tr("Command Outline"), this);
+        m_outlineDock->setObjectName(QStringLiteral("OutlineDock"));
+        m_outline = new OutlinePanel(m_outlineDock);
+        m_outlineDock->setWidget(m_outline);
+        addDockWidget(Qt::RightDockWidgetArea, m_outlineDock);
+        trackDock(m_outlineDock, Action::CommandOutline);
+    }
+    showDock(m_outlineDock, Action::CommandOutline, visible);
+    syncOutline();
+}
+
+void MainWindow::syncOutline() {
+    if (m_outline && !m_closing) {
+        m_outline->setView(m_outlineDock->isHidden() ? nullptr : terminalWidget());
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

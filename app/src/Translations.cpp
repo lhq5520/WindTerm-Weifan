@@ -70,6 +70,12 @@ QList<QPointer<QTranslator>>& installed() {
     QT_TRANSLATE_NOOP("Action", "Receive File (X/Y/ZModem)..."),
     QT_TRANSLATE_NOOP("Action", "Local Files"),
     QT_TRANSLATE_NOOP("Action", "Server Monitor"),
+    QT_TRANSLATE_NOOP("Action", "Command Outline"),
+    QT_TRANSLATE_NOOP("Action", "Previous Command"),
+    QT_TRANSLATE_NOOP("Action", "Next Command"),
+    QT_TRANSLATE_NOOP("Action", "Fold/Unfold Output"),
+    QT_TRANSLATE_NOOP("Action", "Fold All Output"),
+    QT_TRANSLATE_NOOP("Action", "Unfold All Output"),
     QT_TRANSLATE_NOOP("Action", "Network Tools..."),
 };
 

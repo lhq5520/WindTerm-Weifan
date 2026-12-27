@@ -137,6 +137,22 @@ public:
     // Scrolls so that an absolute row is visible (roughly centred).
     void scrollToRow(std::int64_t absoluteRow);
 
+    // Folding hides the output of commands (see Terminal::commands()) from the view.
+    std::optional<std::size_t> commandAt(std::int64_t absoluteRow) const; // whose line or output it is
+    // Folds or unfolds the command the row belongs to; false if it has no output.
+    bool toggleFold(std::int64_t absoluteRow);
+    void setAllFolded(bool folded);
+    // The absolute row shown in a viewport row, -1 below the text; and back, -1 if it is hidden.
+    std::int64_t rowAt(int viewportRow) const;
+    int viewportRowOf(std::int64_t absoluteRow) const;
+    // Scrolls to the previous (-1) or next (1) command line.
+    void stepCommand(int direction);
+    void showCommand(std::int64_t absoluteRow); // with its line at the top of the view
+    // Where commands from menus and keys apply: the pointer's row while a context menu is open,
+    // else local mode's cursor, the selection or the last command.
+    std::int64_t currentRow() const;
+    void selectOutput(std::int64_t absoluteRow);
+
     // Highlight triggers (rules with TriggerAction::Highlight) applied when painting.
     void setHighlightRules(std::vector<CompiledTrigger> rules);
     // Matches of the highlight rules on an absolute row: (first column, last column, rule index).
@@ -173,6 +189,7 @@ Q_SIGNALS:
     void commandSubmitted(const QString& command);
     void localModeChanged(bool enabled);
     void gridSizeChanged();
+    void commandsChanged(); // one was run in this view or folded
     // From local mode: '/' and n / N.
     void searchRequested();
     void filesDropped(const QStringList& files);
@@ -234,6 +251,12 @@ private:
     void scrollToBottom();
     bool handleShortcut(QKeyEvent* event);
     std::int64_t viewportTopRow() const;
+    void updateFolds();
+    int visibleIndex(std::int64_t absoluteRow) const; // counted from the history's start, without hidden rows
+    bool isFoldBadge(const QPoint& pos) const;
+    // The badge ("120 lines") at the end of a folded command's row, and the range it stands for.
+    std::pair<QRect, QString> foldBadge(int viewportRow) const;
+    void drawFoldBadges(QPainter& painter) const;
     QRect rowRect(int viewportRow) const;
     void updateRow(int viewportRow);
     QColor resolveColor(const wt::terminal::Color& color, bool foreground, bool bold) const;
@@ -324,6 +347,13 @@ private:
 
     // Links
     std::optional<HoverLink> m_hoverLink;
+
+    // Folding: the hidden rows (first, last), in order; empty as long as nothing is folded.
+    std::vector<std::pair<std::int64_t, std::int64_t>> m_hidden;
+    std::uint64_t m_foldRevision = 0; // of the commands m_hidden was made from
+    std::vector<std::size_t> m_folded; // commands
+    bool m_foldsShown = false;
+    std::optional<std::int64_t> m_menuRow;
 
     // Search highlighting
     std::vector<wt::terminal::SearchMatch> m_searchMatches;

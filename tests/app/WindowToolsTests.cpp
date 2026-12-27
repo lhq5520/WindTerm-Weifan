@@ -7,6 +7,7 @@
 #include "LocalFilesPanel.h"
 #include "LockScreen.h"
 #include "MainWindow.h"
+#include "OutlinePanel.h"
 #include "PasteDialog.h"
 #include "QuickBar.h"
 #include "RecordingBackend.h"
@@ -33,6 +34,8 @@
 #include <QStatusBar>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QScrollBar>
+#include <QTreeWidget>
 #include <QTest>
 #include <QUrl>
 
@@ -388,6 +391,92 @@ private Q_SLOTS:
         term.startSelection({term.screenStart(), 7}, wt::terminal::SelectionMode::Word);
         QTest::keyClicks(&f.view(), QStringLiteral("x"));
         QCOMPARE(f.backend->written, QByteArray("\x1b[C").repeated(10) + QByteArray(5, '\x7f') + "x");
+    }
+
+    void outputFolds() {
+        Fixture f;
+        TerminalWidget& view = f.view();
+        const auto& term = f.window.session()->terminal();
+        const auto run = [&](const QByteArray& command, int lines, bool cr = true) {
+            f.backend->output("$ ");
+            QTest::keyClicks(&view, QString::fromUtf8(command));
+            f.backend->output(command);
+            if (cr) {
+                QTest::keyClick(&view, Qt::Key_Return);
+                f.backend->output("\r\n");
+                const std::size_t before = term.commands().size();
+                QTRY_COMPARE(term.commands().size(), before + 1); // once the echo was seen
+                for (int i = 0; i < lines; ++i) {
+                    f.backend->output(command + ' ' + QByteArray::number(i) + "\r\n");
+                }
+            }
+        };
+        const auto shown = [&](int row) {
+            const std::int64_t at = view.rowAt(row);
+            return at < 0 ? QStringLiteral("<none>") : QString::fromStdString(term.textFrom({at, 0}));
+        };
+        f.window.action(Action::CommandOutline)->trigger();
+        run("first", 100);
+        run("second", 200);
+        run("third", 3);
+        f.backend->output("$ ");
+        QTest::qWait(100);
+        QTRY_COMPARE(f.window.outline()->list()->topLevelItemCount(), 3);
+        QCOMPARE(f.window.outline()->list()->topLevelItem(1)->text(0), QStringLiteral("second"));
+
+        // Everything but the newest output folds; the prompt stays visible below it.
+        f.window.action(Action::FoldAll)->trigger();
+        QCOMPARE(view.verticalScrollBar()->maximum(), 0);
+        QCOMPARE(shown(0), QStringLiteral("$ first"));
+        QCOMPARE(shown(1), QStringLiteral("$ second"));
+        QCOMPARE(shown(2), QStringLiteral("$ third"));
+        QCOMPARE(shown(5), QStringLiteral("third 2"));
+        QCOMPARE(shown(6), QStringLiteral("$"));
+        const std::int64_t cursorRow = term.screenStart() + term.cursor().row;
+        QCOMPARE(view.viewportRowOf(cursorRow), 6);
+        QCOMPARE(view.gridPointAt({0, view.cellSize().height() * 2 + 1}).row, term.commands()[2].start.row);
+        view.viewport()->grab(); // paints
+        f.backend->output("more\r\n");
+        QTRY_COMPARE(shown(7), QString());
+
+        // The badge opens it again, keeping the line in place.
+        const int cell = view.cellSize().width();
+        QTest::mouseClick(view.viewport(), Qt::LeftButton, {}, {view.viewport()->width() - 3 * cell, view.cellSize().height() + 2});
+        QVERIFY(!term.commands()[1].folded);
+        QCOMPARE(shown(1), QStringLiteral("$ second"));
+        QCOMPARE(shown(2), QStringLiteral("second 0"));
+        QVERIFY(term.commands()[0].folded);
+
+        // Search and the outline reach hidden rows.
+        const std::int64_t hidden = term.commands()[0].start.row + 50;
+        QCOMPARE(view.viewportRowOf(hidden), -1);
+        view.scrollToRow(hidden);
+        QVERIFY(view.viewportRowOf(hidden) >= 0);
+        QCOMPARE(QString::fromStdString(term.textFrom({hidden, 0})), QStringLiteral("first 49"));
+        Q_EMIT f.window.outline()->list()->itemClicked(f.window.outline()->list()->topLevelItem(1), 0);
+        QCOMPARE(shown(0), QStringLiteral("$ second"));
+        f.window.action(Action::PreviousCommand)->trigger();
+        QCOMPARE(shown(0), QStringLiteral("$ first"));
+        f.window.action(Action::NextCommand)->trigger();
+        QCOMPARE(shown(0), QStringLiteral("$ second"));
+
+        view.selectOutput(term.commands()[2].start.row);
+        QCOMPARE(view.selectedText().trimmed().split(QLatin1Char('\n')).first(), QStringLiteral("third 0"));
+        // Folds follow a resize.
+        view.toggleFold(term.commands()[1].start.row);
+        f.window.resize(500, 600);
+        QTRY_VERIFY(term.columns() < 70);
+        QVERIFY(term.commands()[1].folded);
+        view.showCommand(term.commands()[1].start.row);
+        const int row = view.viewportRowOf(term.commands()[1].start.row);
+        QVERIFY(row >= 0);
+        QCOMPARE(shown(row + 1), QStringLiteral("$ third"));
+        // Full-screen programs are not affected.
+        f.backend->output("\x1b[?1049h\x1b[Hfull");
+        QTRY_COMPARE(shown(0), QStringLiteral("full"));
+        f.backend->output("\x1b[?1049l");
+        f.window.action(Action::UnfoldAll)->trigger();
+        QCOMPARE(view.verticalScrollBar()->maximum(), static_cast<int>(term.scrollbackSize()));
     }
 
     void rightClickPastes() {

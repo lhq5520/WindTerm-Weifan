@@ -62,6 +62,12 @@ const std::vector<ActionInfo>& allActions() {
         {Action::LocalFiles, "local-files", "Local Files"},
         {Action::RemoteMonitor, "remote-monitor", "Server Monitor"},
         {Action::NetworkTools, "network-tools", "Network Tools..."},
+        {Action::CommandOutline, "command-outline", "Command Outline"},
+        {Action::PreviousCommand, "previous-command", "Previous Command"},
+        {Action::NextCommand, "next-command", "Next Command"},
+        {Action::ToggleFold, "toggle-fold", "Fold/Unfold Output"},
+        {Action::FoldAll, "fold-all", "Fold All Output"},
+        {Action::UnfoldAll, "unfold-all", "Unfold All Output"},
     };
     return actions;
 }
@@ -132,6 +138,9 @@ Keymap Keymap::defaults(KeymapFlavor flavor) {
         bind(Action::LockScreen, {"Ctrl+Shift+L"});
         bind(Action::LocalMode, {"Ctrl+Shift+Space"});
         bind(Action::LocalFiles, {"Ctrl+Shift+E"});
+        bind(Action::PreviousCommand, {"Ctrl+Shift+Up"});
+        bind(Action::NextCommand, {"Ctrl+Shift+Down"});
+        bind(Action::ToggleFold, {"Ctrl+Shift+U"});
     } else {
         // Control+Shift chords leave plain Control keys to the terminal application.
         bind(Action::NewTab, {"Ctrl+Shift+T"});
@@ -167,6 +176,9 @@ Keymap Keymap::defaults(KeymapFlavor flavor) {
         bind(Action::LockScreen, {"Ctrl+Shift+L"});
         bind(Action::LocalMode, {"Ctrl+Shift+Space"});
         bind(Action::LocalFiles, {"Ctrl+Shift+Y"});
+        bind(Action::PreviousCommand, {"Ctrl+Shift+Up"});
+        bind(Action::NextCommand, {"Ctrl+Shift+Down"});
+        bind(Action::ToggleFold, {"Ctrl+Shift+H"});
     }
     return map;
 }

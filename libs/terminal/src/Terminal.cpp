@@ -8,6 +8,7 @@
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -217,6 +218,8 @@ void Terminal::feed(std::string_view bytes) {
 void Terminal::reset() {
     clearSelection();
     m_shellMarks = {};
+    m_commands.clear();
+    ++m_commandsRevision;
     m_images.clear();
     resetKittyGraphics();
     m_attributes = {};
@@ -376,7 +379,19 @@ void Terminal::resize(int rows, int columns) {
         if (savedPoint) {
             tracked.push_back(&*savedPoint);
         }
+        dropCommands(m_droppedLines, std::numeric_limits<std::int64_t>::max());
+        std::vector<GridPoint> prompts;
+        prompts.reserve(m_commands.size());
+        for (Command& command : m_commands) {
+            prompts.push_back({command.promptRow, 0});
+            tracked.push_back(&prompts.back());
+            tracked.push_back(&command.start);
+        }
         reflowPrimary(rows, columns, primaryRow, primaryColumn, std::move(tracked));
+        for (std::size_t i = 0; i < m_commands.size(); ++i) {
+            m_commands[i].promptRow = prompts[i].row;
+        }
+        ++m_commandsRevision;
         if (keepSelection && (m_selection.anchor.row < m_droppedLines || m_selection.extent.row < m_droppedLines)) {
             clearSelection();
         }
@@ -479,11 +494,15 @@ void Terminal::reflowPrimary(int rows, int columns, int& cursorRow, int& cursorC
     const std::size_t historyLines = m_scrollback.size();
     const std::size_t sourceLines = historyLines + static_cast<std::size_t>(lastRow) + 1;
     const std::size_t cursorSource = historyLines + static_cast<std::size_t>(std::clamp(cursorRow, 0, m_rows - 1));
+    // Sorted, since there may be many: the lines come in order.
+    std::stable_sort(tracked.begin(), tracked.end(),
+                     [](const GridPoint* a, const GridPoint* b) { return a->row < b->row; });
     std::vector<std::size_t> trackedSource;
     for (const GridPoint* point : tracked) {
         trackedSource.push_back(
             static_cast<std::size_t>(std::clamp(point->row, firstAbsolute, lastAbsolute) - firstAbsolute));
     }
+    std::size_t nextTracked = 0;
 
     // Everything goes to a new history first (so that long ones stay packed); the lines for the
     // screen are taken back from its end.
@@ -503,12 +522,11 @@ void Terminal::reflowPrimary(int rows, int columns, int& cursorRow, int& cursorC
             cursor.cell = static_cast<int>(logical.size()) + cursorColumn;
             active.push_back(&cursor);
         }
-        for (std::size_t t = 0; t < tracked.size(); ++t) {
-            if (trackedSource[t] == i) {
-                const int column = tracked[t]->row > lastAbsolute ? m_columns - 1 : tracked[t]->column;
-                trackedCells[t].cell = static_cast<int>(logical.size()) + column;
-                active.push_back(&trackedCells[t]);
-            }
+        for (; nextTracked < tracked.size() && trackedSource[nextTracked] == i; ++nextTracked) {
+            const std::size_t t = nextTracked;
+            const int column = tracked[t]->row > lastAbsolute ? m_columns - 1 : tracked[t]->column;
+            trackedCells[t].cell = static_cast<int>(logical.size()) + column;
+            active.push_back(&trackedCells[t]);
         }
         if (!continued) {
             logicalTime = line.time;
@@ -544,8 +562,7 @@ void Terminal::reflowPrimary(int rows, int columns, int& cursorRow, int& cursorC
     // Packed lines that stay as they are need not be unpacked.
     auto keepBlock = [&](std::size_t first, std::size_t count) {
         return !continued && !m_placeholdersSeen &&
-               std::none_of(trackedSource.begin(), trackedSource.end(),
-                            [&](std::size_t row) { return row >= first && row < first + count; });
+               (nextTracked == trackedSource.size() || trackedSource[nextTracked] >= first + count);
     };
     m_scrollback.drainTo(result, keepBlock, addLine);
     for (int row = 0; row <= lastRow; ++row) {
@@ -648,6 +665,89 @@ std::string Terminal::textFrom(GridPoint start) const {
     return text;
 }
 
+void Terminal::dropCommands(std::int64_t from, std::int64_t before) {
+    const auto dropped = std::erase_if(
+        m_commands, [&](const Command& command) { return command.start.row < from || command.start.row >= before; });
+    if (dropped > 0) {
+        ++m_commandsRevision;
+    }
+}
+
+void Terminal::markCommand(GridPoint start) {
+    constexpr std::size_t kMaxCommands = 5000;
+    if (isAlternateScreen() || start.row < m_droppedLines) {
+        return;
+    }
+    Command command;
+    command.start = start;
+    command.text = textFrom(start);
+    command.text.erase(0, command.text.find_first_not_of(' '));
+    if (command.text.empty()) {
+        return;
+    }
+    if (!m_commands.empty() && m_commands.back().start.row == start.row) {
+        return; // reported by both the shell and the view
+    }
+    dropCommands(m_droppedLines, start.row); // what was below is gone
+    if (m_commands.size() >= kMaxCommands) {
+        m_commands.erase(m_commands.begin(), m_commands.begin() + kMaxCommands / 10);
+    }
+    command.promptRow = start.row;
+    if (m_shellMarks.promptStart && m_shellMarks.commandStart == start) {
+        command.promptRow = std::min(start.row, m_shellMarks.promptStart->row);
+    }
+    while (command.promptRow > m_droppedLines) { // a prompt longer than the line
+        const Line* above = absoluteLine(command.promptRow - 1);
+        if (!above || !above->wrapped) {
+            break;
+        }
+        --command.promptRow;
+    }
+    const Line* line = absoluteLine(start.row);
+    command.time = line ? line->time : 0;
+    m_commands.push_back(std::move(command));
+    ++m_commandsRevision;
+}
+
+void Terminal::setCommandFolded(std::size_t index, bool folded) {
+    if (index < m_commands.size() && m_commands[index].folded != folded) {
+        m_commands[index].folded = folded;
+        ++m_commandsRevision;
+        ++m_revision;
+    }
+}
+
+std::optional<std::pair<std::int64_t, std::int64_t>> Terminal::commandOutput(std::size_t index) const {
+    if (index >= m_commands.size()) {
+        return std::nullopt;
+    }
+    std::int64_t first = m_commands[index].start.row;
+    for (const Line* line = absoluteLine(first); line && line->wrapped; line = absoluteLine(first)) {
+        ++first;
+    }
+    ++first;
+    std::int64_t last = 0;
+    if (index + 1 < m_commands.size()) {
+        last = m_commands[index + 1].promptRow - 1;
+    } else {
+        const int cursorRow = isAlternateScreen() && m_saved[0] ? m_saved[0]->row : m_cursor.row;
+        std::int64_t row = screenStart() + cursorRow;
+        if (m_shellMarks.promptStart && m_shellMarks.promptStart->row > first && !m_shellMarks.commandRunning) {
+            row = std::min(row, m_shellMarks.promptStart->row);
+        }
+        while (row > first) { // what is typed at the prompt may be longer than the line
+            const Line* above = absoluteLine(row - 1);
+            if (!above || !above->wrapped) {
+                break;
+            }
+            --row;
+        }
+        last = row - 1;
+    }
+    first = std::max(first, m_droppedLines);
+    return first <= last ? std::optional(std::pair{first, last}) : std::nullopt;
+}
+
 std::string Terminal::screenText() const {
     std::string text;
     for (int row = 0; row < m_rows; ++row) {
@@ -745,6 +845,7 @@ void Terminal::pushScrollback(Line&& line) {
 void Terminal::clearScrollback() {
     m_droppedLines += static_cast<std::int64_t>(m_scrollback.size());
     m_scrollback.clear();
+    dropCommands(m_droppedLines, std::numeric_limits<std::int64_t>::max());
     clearSelection();
     markFullDamage();
     ++m_revision;
@@ -2422,13 +2523,24 @@ void Terminal::oscDispatch(std::string_view payload, bool bellTerminated) {
             m_shellMarks.commandStart.reset();
             break;
         case 'B': m_shellMarks.commandStart = here; break;
-        case 'C': m_shellMarks.commandRunning = true; break;
+        case 'C':
+            m_shellMarks.commandRunning = true;
+            if (m_shellMarks.commandStart) {
+                markCommand(*m_shellMarks.commandStart);
+            }
+            break;
         case 'D': {
             m_shellMarks.commandRunning = false;
             const auto exitSeparator = value.find(';');
             if (exitSeparator != std::string_view::npos) {
                 if (const auto code = parseNumber(value.substr(exitSeparator + 1))) {
                     m_shellMarks.lastExitCode = static_cast<int>(*code);
+                    // (without a new command, D belongs to an empty line)
+                    if (!m_commands.empty() && !m_commands.back().exitCode && m_shellMarks.commandStart &&
+                        m_commands.back().start.row >= m_shellMarks.commandStart->row) {
+                        m_commands.back().exitCode = static_cast<int>(*code);
+                        ++m_commandsRevision;
+                    }
                 }
             }
             break;
@@ -2802,6 +2914,9 @@ void Terminal::csiDispatch(const CsiParams& params, char prefix, std::string_vie
         case 2: eraseLines(0, m_rows); break;
         case 3: clearScrollback(); break;
         default: break;
+        }
+        if (!isAlternateScreen() && (params.raw(0) == 0 || params.raw(0) == 2)) {
+            dropCommands(m_droppedLines, screenStart() + (params.raw(0) == 0 ? m_cursor.row + 1 : 0));
         }
         switch (params.raw(0)) { // images in the erased area go too
         case 0: eraseImages(screenStart() + m_cursor.row, screenStart() + m_rows - 1); break;

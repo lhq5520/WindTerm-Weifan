@@ -401,7 +401,7 @@ void TerminalWidget::showOutput() {
 
     // Repaint only the rows that changed, plus where the cursor was and is.
     advanceAnimations();
-    const bool everything = !atBottom || m_wheelAccumulator != 0;
+    const bool everything = !atBottom || m_wheelAccumulator != 0 || !m_hidden.empty();
     repaintDamage(everything);
     if (everything) {
         viewport()->update(); // the lines shown may have moved
@@ -487,7 +487,12 @@ void TerminalWidget::updateScrollBar(bool stickToBottom) {
     int rows = 1;
     if (m_session) {
         const Terminal& term = m_session->terminal();
+        updateFolds();
         history = term.isAlternateScreen() ? 0 : static_cast<int>(term.scrollbackSize());
+        for (const auto& [first, last] : m_hidden) {
+            history -= static_cast<int>(last - first + 1);
+        }
+        history = std::max(0, history);
         rows = term.rows();
     }
     const QSignalBlocker blocker(bar);
@@ -511,12 +516,14 @@ void TerminalWidget::scrollToRow(std::int64_t absoluteRow) {
     if (term.isAlternateScreen()) {
         return;
     }
-    const std::int64_t top = viewportTopRow();
-    if (absoluteRow >= top && absoluteRow < top + term.rows()) {
+    if (viewportRowOf(absoluteRow) >= 0) {
         return; // already visible
     }
-    const std::int64_t value = absoluteRow - term.historyStart() - term.rows() / 2;
-    verticalScrollBar()->setValue(static_cast<int>(std::clamp<std::int64_t>(value, 0, verticalScrollBar()->maximum())));
+    if (visibleIndex(absoluteRow) < 0) {
+        toggleFold(absoluteRow); // it is in a folded part
+    }
+    const int value = visibleIndex(absoluteRow) - term.rows() / 2;
+    verticalScrollBar()->setValue(std::clamp(value, 0, verticalScrollBar()->maximum()));
 }
 
 void TerminalWidget::scrollContentsBy(int, int) {
@@ -531,6 +538,9 @@ std::int64_t TerminalWidget::viewportTopRow() const {
     const Terminal& term = m_session->terminal();
     if (term.isAlternateScreen()) {
         return term.screenStart();
+    }
+    if (!m_hidden.empty()) {
+        return rowAt(0);
     }
     const int history = static_cast<int>(term.scrollbackSize());
     return term.historyStart() + std::clamp(verticalScrollBar()->value(), 0, history);
@@ -549,12 +559,15 @@ GridPoint TerminalWidget::gridPointAt(const QPoint& pos) const {
         return {};
     }
     const Terminal& term = m_session->terminal();
-    const int row = std::clamp(pos.y() / m_cellHeight, 0, term.rows() - 1);
+    std::int64_t row = rowAt(std::clamp(pos.y() / m_cellHeight, 0, term.rows() - 1));
+    if (row < 0) {
+        row = term.screenStart() + term.rows() - 1; // folding left the bottom of the view empty
+    }
     int column = std::clamp(pos.x() / m_cellWidth, 0, term.columns() - 1);
-    if (const Line* line = term.absoluteLine(viewportTopRow() + row); line && line->size != LineSize::Normal) {
+    if (const Line* line = term.absoluteLine(row); line && line->size != LineSize::Normal) {
         column = std::clamp(pos.x() / (2 * m_cellWidth), 0, term.columns() - 1);
     }
-    return {viewportTopRow() + row, column};
+    return {row, column};
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -673,17 +686,18 @@ void TerminalWidget::paintEvent(QPaintEvent* event) {
     const bool imagesBelow = std::any_of(images.begin(), images.end(), [](const auto* image) { return image->z < 0; });
     drawImages(painter, images, top, firstRow, lastRow, true); // negative z-index: under the text
     for (int row = firstRow; row <= lastRow; ++row) {
-        const Line* line = term.absoluteLine(top + row);
+        const std::int64_t absolute = rowAt(row);
+        const Line* line = absolute >= 0 ? term.absoluteLine(absolute) : nullptr;
         if (!line) {
             continue;
         }
-        const auto highlights = searchHighlightsForRow(top + row);
+        const auto highlights = searchHighlightsForRow(absolute);
         const int y = row * m_cellHeight;
         if (line->size == LineSize::Normal) {
             if (imagesBelow) {
-                drawLine(painter, *line, y, top + row, selection, highlights);
+                drawLine(painter, *line, y, absolute, selection, highlights);
             } else {
-                drawCachedLine(painter, *line, y, top + row, selection, highlights);
+                drawCachedLine(painter, *line, y, absolute, selection, highlights);
             }
             drawPlaceholders(painter, *line, y);
             continue;
@@ -694,12 +708,13 @@ void TerminalWidget::paintEvent(QPaintEvent* event) {
         const bool doubleHeight = line->size != LineSize::DoubleWidth;
         painter.translate(0, line->size == LineSize::DoubleHeightBottom ? y - m_cellHeight : y);
         painter.scale(2.0, doubleHeight ? 2.0 : 1.0);
-        drawLine(painter, *line, 0, top + row, selection, highlights);
+        drawLine(painter, *line, 0, absolute, selection, highlights);
         drawPlaceholders(painter, *line, 0);
         painter.restore();
     }
     drawImages(painter, images, top, firstRow, lastRow, false);
     drawBrackets(painter);
+    drawFoldBadges(painter);
     drawCursor(painter);
     drawLocalCursor(painter);
     if (m_flashTimer.isActive()) {
@@ -812,7 +827,11 @@ const QImage& TerminalWidget::cachedImage(const std::shared_ptr<const Bitmap>& b
 void TerminalWidget::drawImages(QPainter& painter, const std::vector<const Terminal::Image*>& images, std::int64_t top,
                                 int firstRow, int lastRow, bool belowText) const {
     for (const Terminal::Image* image : images) {
-        const std::int64_t first = image->row - top; // viewport row of the top edge
+        if (!m_hidden.empty() && visibleIndex(image->row) < 0) {
+            continue;
+        }
+        const std::int64_t first = m_hidden.empty() ? image->row - top // viewport row of the top edge
+                                                    : visibleIndex(image->row) - verticalScrollBar()->value();
         if ((image->z < 0) != belowText || first + image->rows <= firstRow || first > lastRow) {
             continue;
         }
@@ -1022,8 +1041,12 @@ void TerminalWidget::drawCursor(QPainter& painter) const {
     const QColor foreground = fromRgb(palette.foreground);
     const QColor background = fromRgb(palette.background);
     const QColor cursorColor = fromRgb(palette.cursor);
+    const int row = viewportRowOf(term.screenStart() + cursor.row);
+    if (row < 0) {
+        return;
+    }
     const int x = cursor.column * m_cellWidth;
-    const int y = cursor.row * m_cellHeight;
+    const int y = row * m_cellHeight;
 
     if (!m_preedit.isEmpty()) {
         const QFontMetrics metrics(m_fonts[0]);
@@ -1512,6 +1535,10 @@ void TerminalWidget::sendUserInput(std::string_view bytes) {
                 }
                 const QString screen = QString::fromStdString(session->terminal().textFrom(at));
                 if (!typed.trimmed().isEmpty() && screen.startsWith(typed.trimmed())) {
+                    if (!session->terminal().isAlternateScreen()) {
+                        session->terminal().markCommand(at);
+                        Q_EMIT commandsChanged();
+                    }
                     Q_EMIT commandSubmitted(typed);
                 }
             });
@@ -1519,6 +1546,8 @@ void TerminalWidget::sendUserInput(std::string_view bytes) {
             // Edited with cursor keys or recalled from the shell history: take the screen's word.
             const QString screen = QString::fromStdString(term.textFrom(*start)).trimmed();
             if (!screen.isEmpty()) {
+                m_session->terminal().markCommand(*start);
+                Q_EMIT commandsChanged();
                 Q_EMIT commandSubmitted(screen);
             }
         }
@@ -1596,8 +1625,8 @@ void TerminalWidget::updateCompletion() {
     const int rowHeight = std::max(metrics.height(), m_completion->sizeHintForRow(0));
     m_completion->resize(std::min(width + 24, std::max(200, viewport()->width())), rows * rowHeight + 6);
     const Terminal& term = m_session->terminal();
-    const std::int64_t cursorRow = term.screenStart() + term.cursor().row - viewportTopRow();
-    const QPoint below(term.cursor().column * m_cellWidth, static_cast<int>(cursorRow + 1) * m_cellHeight);
+    const int cursorRow = viewportRowOf(term.screenStart() + term.cursor().row);
+    const QPoint below(term.cursor().column * m_cellWidth, (cursorRow + 1) * m_cellHeight);
     m_completion->move(viewport()->mapToGlobal(below));
     m_completion->show();
 }
@@ -1635,7 +1664,8 @@ QVariant TerminalWidget::inputMethodQuery(Qt::InputMethodQuery query) const {
         return QAbstractScrollArea::inputMethodQuery(query);
     }
     const Cursor& cursor = m_session->terminal().cursor();
-    const QRect cursorRect(cursor.column * m_cellWidth, cursor.row * m_cellHeight, m_cellWidth, m_cellHeight);
+    const int cursorRow = isScrolledToBottom() ? viewportRowOf(m_session->terminal().screenStart() + cursor.row) : cursor.row;
+    const QRect cursorRect(cursor.column * m_cellWidth, std::max(0, cursorRow) * m_cellHeight, m_cellWidth, m_cellHeight);
     switch (query) {
     case Qt::ImCursorRectangle: return cursorRect.translated(viewport()->pos());
     case Qt::ImFont: return m_fonts[0];
@@ -1691,6 +1721,9 @@ bool TerminalWidget::sendMouseEvent(MouseAction action, MouseButton button, cons
     event.button = button;
     event.modifiers = toTerminalModifiers(modifiers);
     event.row = std::clamp(pos.y() / m_cellHeight, 0, term.rows() - 1);
+    if (!m_hidden.empty()) {
+        event.row = static_cast<int>(std::clamp<std::int64_t>(gridPointAt(pos).row - term.screenStart(), 0, term.rows() - 1));
+    }
     event.column = std::clamp(pos.x() / m_cellWidth, 0, term.columns() - 1);
     if (action == MouseAction::Motion) {
         const QPoint cell(event.column, event.row);
@@ -1734,6 +1767,11 @@ void TerminalWidget::mousePressEvent(QMouseEvent* event) {
 
     Terminal& term = m_session->terminal();
     if (event->button() == Qt::LeftButton) {
+        if (isFoldBadge(pos)) {
+            toggleFold(gridPointAt(pos).row);
+            event->accept();
+            return;
+        }
         const GridPoint point = gridPointAt(pos);
         const bool tripleClick = m_lastDoubleClick.isValid() &&
                                  m_lastDoubleClick.elapsed() < QGuiApplication::styleHints()->mouseDoubleClickInterval() &&
@@ -1964,8 +2002,10 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent* event) {
     menu.addSeparator();
     menu.addAction(tr("Select All"), this, &TerminalWidget::selectAll);
     menu.addAction(tr("Clear Scrollback"), this, &TerminalWidget::clearScrollback);
+    m_menuRow = gridPointAt(event->pos()).row;
     Q_EMIT contextMenuAboutToShow(&menu);
     menu.exec(event->globalPos());
+    m_menuRow.reset();
 }
 
 void TerminalWidget::resizeEvent(QResizeEvent* event) {

@@ -75,7 +75,8 @@ WT_TEST(keymap_defaults_have_no_conflicts) {
                                           Action::CloseOtherTabs,   Action::CloseTabsToRight, Action::ToggleTimestamps,
                                           Action::FreeType,         Action::NewTcpSession,    Action::ImportSessions,
                                           Action::SendFile,         Action::ReceiveFile,      Action::RemoteMonitor,
-                                          Action::NetworkTools};
+                                          Action::NetworkTools,     Action::CommandOutline,   Action::FoldAll,
+                                          Action::UnfoldAll};
     for (auto flavor : {KeymapFlavor::Standard, KeymapFlavor::Mac}) {
         const Keymap map = Keymap::defaults(flavor);
         WT_CHECK(map.conflicts().empty());

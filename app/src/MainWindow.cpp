@@ -399,6 +399,7 @@ void MainWindow::syncPaneActions() {
     log->setEnabled(pane != nullptr && !m_lockScreen);
     syncLocalMode();
     syncMonitor();
+    syncOutline();
 }
 
 void MainWindow::setBroadcast(Broadcast mode) {
@@ -748,7 +749,8 @@ void MainWindow::createActions() {
     for (const Action checkable :
          {Action::ToggleSessionLog, Action::BroadcastToTab, Action::BroadcastToAll, Action::CommandSender,
           Action::QuickBar, Action::RecordMacro, Action::FocusMode, Action::FullScreen, Action::ToggleTimestamps,
-          Action::LocalMode, Action::FreeType, Action::LocalFiles, Action::RemoteMonitor}) {
+          Action::LocalMode, Action::FreeType, Action::LocalFiles, Action::RemoteMonitor,
+          Action::CommandOutline}) {
         action(checkable)->setCheckable(true);
     }
 }
@@ -887,6 +889,24 @@ void MainWindow::triggerAction(Action id) {
     case Action::LocalFiles: setLocalFilesVisible(action(id)->isChecked()); break;
     case Action::RemoteMonitor: setMonitorVisible(action(id)->isChecked()); break;
     case Action::NetworkTools: showNetworkTools(); break;
+    case Action::CommandOutline: setOutlineVisible(action(id)->isChecked()); break;
+    case Action::PreviousCommand:
+    case Action::NextCommand:
+        if (view) {
+            view->stepCommand(id == Action::NextCommand ? 1 : -1);
+        }
+        break;
+    case Action::ToggleFold:
+        if (view && !view->toggleFold(view->currentRow())) {
+            statusBar()->showMessage(tr("There is no command output to fold here"), 3000);
+        }
+        break;
+    case Action::FoldAll:
+    case Action::UnfoldAll:
+        if (view) {
+            view->setAllFolded(id == Action::FoldAll);
+        }
+        break;
     case Action::Count_: break;
     }
 }
@@ -946,6 +966,13 @@ void MainWindow::createMenus() {
     view->addAction(action(Action::QuickBar));
     view->addAction(action(Action::CommandSender));
     view->addAction(action(Action::ToggleTimestamps));
+    view->addSeparator();
+    view->addAction(action(Action::CommandOutline));
+    view->addAction(action(Action::PreviousCommand));
+    view->addAction(action(Action::NextCommand));
+    view->addAction(action(Action::ToggleFold));
+    view->addAction(action(Action::FoldAll));
+    view->addAction(action(Action::UnfoldAll));
     view->addSeparator();
     view->addAction(action(Action::FocusMode));
     view->addAction(action(Action::FullScreen));

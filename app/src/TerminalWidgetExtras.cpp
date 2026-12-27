@@ -200,7 +200,8 @@ QString TerminalWidget::timestampText(int viewportRow) const {
     if (!m_session) {
         return {};
     }
-    const Line* line = m_session->terminal().absoluteLine(viewportTopRow() + viewportRow);
+    const std::int64_t row = rowAt(viewportRow);
+    const Line* line = row >= 0 ? m_session->terminal().absoluteLine(row) : nullptr;
     return line && line->time > 0 ? QDateTime::fromMSecsSinceEpoch(line->time).toString(QStringLiteral("HH:mm:ss.zzz"))
                                   : QString();
 }
@@ -323,11 +324,10 @@ void TerminalWidget::updateBrackets() {
     if (pair == m_brackets) {
         return;
     }
-    const std::int64_t top = m_session ? viewportTopRow() : 0;
     for (const auto& changed : {m_brackets, pair}) {
-        if (changed) {
-            updateRow(static_cast<int>(std::clamp<std::int64_t>(changed->first.row - top, -1, 10000)));
-            updateRow(static_cast<int>(std::clamp<std::int64_t>(changed->second.row - top, -1, 10000)));
+        if (changed && m_session) {
+            updateRow(viewportRowOf(changed->first.row));
+            updateRow(viewportRowOf(changed->second.row));
         }
     }
     m_brackets = pair;
@@ -337,15 +337,13 @@ void TerminalWidget::drawBrackets(QPainter& painter) const {
     if (!m_brackets) {
         return;
     }
-    const std::int64_t top = viewportTopRow();
     QColor color = fromRgb(m_session->terminal().palette().foreground);
     color.setAlpha(150);
     painter.setPen(color);
     painter.setBrush(Qt::NoBrush);
     for (const GridPoint& point : {m_brackets->first, m_brackets->second}) {
-        const std::int64_t row = point.row - top;
-        if (row >= 0 && row < m_session->terminal().rows()) {
-            painter.drawRect(point.column * m_cellWidth, static_cast<int>(row) * m_cellHeight, m_cellWidth - 1,
+        if (const int row = viewportRowOf(point.row); row >= 0) {
+            painter.drawRect(point.column * m_cellWidth, row * m_cellHeight, m_cellWidth - 1,
                              m_cellHeight - 1);
         }
     }
@@ -421,13 +419,16 @@ void TerminalWidget::handleLocalModeKey(QKeyEvent* event) {
     }
     // Keep the cursor in view, scrolling no more than needed.
     const std::int64_t row = m_localMode->cursor().row;
-    const std::int64_t top = viewportTopRow();
+    if (visibleIndex(row) < 0) {
+        toggleFold(row); // it moved into a folded part
+    }
     const int rows = m_session->terminal().rows();
     QScrollBar* bar = verticalScrollBar();
-    if (row < top) {
-        bar->setValue(bar->value() - static_cast<int>(top - row));
-    } else if (row >= top + rows) {
-        bar->setValue(bar->value() + static_cast<int>(row - (top + rows - 1)));
+    const int index = m_session->terminal().isAlternateScreen() ? 0 : visibleIndex(row);
+    if (index < bar->value()) {
+        bar->setValue(index);
+    } else if (index >= bar->value() + rows) {
+        bar->setValue(index - rows + 1);
     }
     viewport()->update();
 }
@@ -437,14 +438,14 @@ void TerminalWidget::drawLocalCursor(QPainter& painter) const {
         return;
     }
     const GridPoint cursor = m_localMode->cursor();
-    const std::int64_t row = cursor.row - viewportTopRow();
+    const int row = viewportRowOf(cursor.row);
     const Terminal& term = m_session->terminal();
     const Line* line = term.absoluteLine(cursor.row);
-    if (row < 0 || row >= term.rows() || !line) {
+    if (row < 0 || !line) {
         return;
     }
     const Cell& cell = line->cells[static_cast<std::size_t>(cursor.column)];
-    const QRect rect(cursor.column * m_cellWidth, static_cast<int>(row) * m_cellHeight,
+    const QRect rect(cursor.column * m_cellWidth, row * m_cellHeight,
                      m_cellWidth * std::max<int>(1, cell.width), m_cellHeight);
     painter.fillRect(rect, QColor(0xE5, 0xC0, 0x7B)); // unlike the program's cursor
     const std::u32string_view text = term.cellText(cell);
@@ -452,6 +453,256 @@ void TerminalWidget::drawLocalCursor(QPainter& painter) const {
     painter.setPen(Qt::black);
     painter.drawText(QPointF(rect.left(), rect.top() + m_ascent),
                      QString::fromUcs4(text.data(), static_cast<qsizetype>(text.size())));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Commands and folding
+
+void TerminalWidget::updateFolds() {
+    const Terminal& term = m_session->terminal();
+    const auto& commands = term.commands();
+    const bool changed = term.commandsRevision() != m_foldRevision;
+    if (changed) {
+        m_foldRevision = term.commandsRevision();
+        m_folded.clear();
+        for (std::size_t i = 0; i < commands.size(); ++i) {
+            if (commands[i].folded) {
+                m_folded.push_back(i);
+            }
+        }
+    }
+    const bool shown = !m_folded.empty() && !term.isAlternateScreen();
+    if (!shown) {
+        m_hidden.clear();
+        m_foldsShown = false;
+        return;
+    }
+    if (changed || !m_foldsShown) {
+        m_foldsShown = true;
+        m_hidden.clear();
+        for (const std::size_t index : m_folded) {
+            if (const auto range = term.commandOutput(index)) {
+                m_hidden.push_back(*range);
+            }
+        }
+        return;
+    }
+    // Only the history's start and the end of the last command's output can have moved.
+    const std::int64_t start = term.historyStart();
+    const auto kept = std::find_if(m_hidden.begin(), m_hidden.end(), [&](const auto& range) { return range.second >= start; });
+    m_hidden.erase(m_hidden.begin(), kept);
+    if (!m_hidden.empty()) {
+        m_hidden.front().first = std::max(m_hidden.front().first, start);
+    }
+    if (m_folded.back() + 1 == commands.size()) {
+        const auto range = term.commandOutput(m_folded.back());
+        if (!m_hidden.empty() && m_hidden.back().second > commands.back().start.row) {
+            m_hidden.pop_back();
+        }
+        if (range) {
+            m_hidden.push_back(*range);
+        }
+    }
+}
+
+std::int64_t TerminalWidget::rowAt(int viewportRow) const {
+    if (m_hidden.empty()) {
+        return viewportTopRow() + viewportRow;
+    }
+    const Terminal& term = m_session->terminal();
+    std::int64_t row = term.historyStart() + verticalScrollBar()->value() + viewportRow;
+    for (const auto& [first, last] : m_hidden) {
+        if (row < first) {
+            break;
+        }
+        row += last - first + 1;
+    }
+    return row < term.screenStart() + term.rows() ? row : -1;
+}
+
+int TerminalWidget::visibleIndex(std::int64_t absoluteRow) const {
+    std::int64_t index = absoluteRow - m_session->terminal().historyStart();
+    for (const auto& [first, last] : m_hidden) {
+        if (absoluteRow < first) {
+            break;
+        }
+        if (absoluteRow <= last) {
+            return -1;
+        }
+        index -= last - first + 1;
+    }
+    return static_cast<int>(std::max<std::int64_t>(index, -1));
+}
+
+int TerminalWidget::viewportRowOf(std::int64_t absoluteRow) const {
+    const Terminal& term = m_session->terminal();
+    const std::int64_t row = m_hidden.empty() ? absoluteRow - viewportTopRow()
+                             : visibleIndex(absoluteRow) < 0
+                                 ? -1
+                                 : visibleIndex(absoluteRow) - static_cast<std::int64_t>(verticalScrollBar()->value());
+    return row >= 0 && row < term.rows() ? static_cast<int>(row) : -1;
+}
+
+std::optional<std::size_t> TerminalWidget::commandAt(std::int64_t absoluteRow) const {
+    if (!m_session || m_session->terminal().isAlternateScreen()) {
+        return std::nullopt;
+    }
+    const auto& commands = m_session->terminal().commands();
+    const auto after = std::upper_bound(commands.begin(), commands.end(), absoluteRow,
+                                        [](std::int64_t row, const Terminal::Command& c) { return row < c.promptRow; });
+    if (after == commands.begin()) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(after - commands.begin() - 1);
+}
+
+bool TerminalWidget::toggleFold(std::int64_t absoluteRow) {
+    const auto index = commandAt(absoluteRow);
+    if (!index) {
+        return false;
+    }
+    Terminal& term = m_session->terminal();
+    const bool folded = term.commands()[*index].folded;
+    if (!folded && !term.commandOutput(*index)) {
+        return false;
+    }
+    // The command line stays where it is, if possible.
+    const std::int64_t line = term.commands()[*index].start.row;
+    const int before = viewportRowOf(line);
+    const bool bottom = isScrolledToBottom();
+    term.setCommandFolded(*index, !folded);
+    updateScrollBar(bottom && !folded);
+    if (!bottom || folded) {
+        const int wanted = visibleIndex(line) - std::max(0, before);
+        verticalScrollBar()->setValue(std::clamp(wanted, 0, verticalScrollBar()->maximum()));
+    }
+    m_hoverLink.reset();
+    viewport()->update();
+    if (m_gutter) {
+        m_gutter->update();
+    }
+    Q_EMIT commandsChanged();
+    return true;
+}
+
+void TerminalWidget::setAllFolded(bool folded) {
+    if (!m_session) {
+        return;
+    }
+    Terminal& term = m_session->terminal();
+    for (std::size_t i = 0; i < term.commands().size(); ++i) {
+        // The newest stays open: that is what the user is looking at.
+        if (!folded || (i + 1 < term.commands().size() && term.commandOutput(i))) {
+            term.setCommandFolded(i, folded);
+        }
+    }
+    updateScrollBar(true);
+    m_hoverLink.reset();
+    viewport()->update();
+    if (m_gutter) {
+        m_gutter->update();
+    }
+    Q_EMIT commandsChanged();
+}
+
+std::pair<QRect, QString> TerminalWidget::foldBadge(int viewportRow) const {
+    const std::int64_t row = m_hidden.empty() ? -1 : rowAt(viewportRow);
+    if (row < 0) {
+        return {};
+    }
+    const auto range = std::lower_bound(m_hidden.begin(), m_hidden.end(), std::pair{row + 1, std::int64_t{0}});
+    if (range == m_hidden.end() || range->first != row + 1) {
+        return {};
+    }
+    const std::int64_t count = range->second - range->first + 1;
+    const QString text = count == 1 ? tr("1 line") : tr("%1 lines").arg(count);
+    const int width = QFontMetrics(m_fonts[0]).horizontalAdvance(text) + 2 * m_cellWidth;
+    return {QRect(viewport()->width() - width - m_cellWidth, viewportRow * m_cellHeight, width, m_cellHeight), text};
+}
+
+bool TerminalWidget::isFoldBadge(const QPoint& pos) const {
+    return foldBadge(pos.y() / m_cellHeight).first.contains(pos);
+}
+
+void TerminalWidget::drawFoldBadges(QPainter& painter) const {
+    if (m_hidden.empty()) {
+        return;
+    }
+    const Terminal& term = m_session->terminal();
+    const QColor color = fromRgb(term.palette().foreground);
+    QColor fill = color;
+    fill.setAlpha(48);
+    painter.setFont(m_fonts[0]);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    for (int row = 0; row < term.rows(); ++row) {
+        const auto [rect, text] = foldBadge(row);
+        if (!rect.isEmpty()) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(fill);
+            painter.drawRoundedRect(rect.adjusted(0, 1, 0, -1), 4, 4);
+            painter.setPen(color);
+            painter.drawText(rect, Qt::AlignCenter, text);
+        }
+    }
+    painter.setRenderHint(QPainter::Antialiasing, false);
+}
+
+void TerminalWidget::stepCommand(int direction) {
+    if (!m_session || m_session->terminal().isAlternateScreen()) {
+        return;
+    }
+    const auto& commands = m_session->terminal().commands();
+    const std::int64_t top = viewportTopRow();
+    std::int64_t target = -1;
+    for (const auto& command : commands) {
+        if (direction < 0 && command.promptRow < top) {
+            target = command.promptRow;
+        } else if (direction > 0 && command.promptRow > top) {
+            target = command.promptRow;
+            break;
+        }
+    }
+    if (target >= 0) {
+        verticalScrollBar()->setValue(std::clamp(visibleIndex(target), 0, verticalScrollBar()->maximum()));
+    } else if (direction > 0) {
+        scrollToBottom();
+    }
+}
+
+void TerminalWidget::showCommand(std::int64_t absoluteRow) {
+    if (m_session && !m_session->terminal().isAlternateScreen()) {
+        verticalScrollBar()->setValue(std::clamp(visibleIndex(absoluteRow), 0, verticalScrollBar()->maximum()));
+    }
+}
+
+std::int64_t TerminalWidget::currentRow() const {
+    if (!m_session) {
+        return -1;
+    }
+    if (m_menuRow) {
+        return *m_menuRow;
+    }
+    if (m_localMode) {
+        return m_localMode->cursor().row;
+    }
+    const Terminal& term = m_session->terminal();
+    if (const auto selection = term.selectionRange()) {
+        return selection->start.row;
+    }
+    // Scrolled up: the command at the top of the view, else the newest.
+    return isScrolledToBottom() ? term.screenStart() + term.rows() : viewportTopRow();
+}
+
+void TerminalWidget::selectOutput(std::int64_t absoluteRow) {
+    if (const auto index = commandAt(absoluteRow)) {
+        Terminal& term = m_session->terminal();
+        if (const auto range = term.commandOutput(*index)) {
+            term.startSelection({range->first, 0}, SelectionMode::Character);
+            term.extendSelection({range->second, term.columns() - 1});
+            finishSelection();
+            viewport()->update();
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
