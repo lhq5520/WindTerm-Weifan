@@ -5,6 +5,7 @@ add_library(wt_terminal STATIC
     include/wt/terminal/KeyEncoder.h
     include/wt/terminal/KittyGraphics.h
     include/wt/terminal/MouseEncoder.h
+    include/wt/terminal/Scrollback.h
     include/wt/terminal/Search.h
     include/wt/terminal/Selection.h
     include/wt/terminal/Sixel.h
@@ -14,6 +15,7 @@ add_library(wt_terminal STATIC
     src/KittyGraphics.cpp
     src/MouseEncoder.cpp
     src/Palette.cpp
+    src/Scrollback.cpp
     src/Search.cpp
     src/Sixel.cpp
     src/Terminal.cpp

@@ -31,7 +31,7 @@ std::uint32_t ColorPalette::resolve(const Color& color, bool isForeground, bool 
     switch (color.kind) {
     case Color::Kind::Default: return isForeground ? foreground : background;
     case Color::Kind::Indexed: {
-        const std::size_t index = (isForeground && bold && color.index < 8) ? color.index + 8u : color.index;
+        const std::size_t index = (isForeground && bold && color.index() < 8) ? color.index() + 8u : color.index();
         return indexed[index];
     }
     case Color::Kind::Rgb:

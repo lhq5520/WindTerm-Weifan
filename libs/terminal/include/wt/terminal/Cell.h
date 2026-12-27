@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <vector>
 
@@ -10,12 +11,14 @@ struct Color {
     enum class Kind : std::uint8_t { Default, Indexed, Rgb };
 
     Kind kind = Kind::Default;
-    std::uint8_t index = 0; // Indexed: 0-255
-    std::uint8_t r = 0, g = 0, b = 0;
+    std::uint8_t r = 0; // Indexed: the palette index
+    std::uint8_t g = 0, b = 0;
+
+    std::uint8_t index() const { return r; }
 
     static Color defaultColor() { return {}; }
-    static Color indexed(std::uint8_t i) { return {Kind::Indexed, i, 0, 0, 0}; }
-    static Color rgb(std::uint8_t r, std::uint8_t g, std::uint8_t b) { return {Kind::Rgb, 0, r, g, b}; }
+    static Color indexed(std::uint8_t i) { return {Kind::Indexed, i, 0, 0}; }
+    static Color rgb(std::uint8_t r, std::uint8_t g, std::uint8_t b) { return {Kind::Rgb, r, g, b}; }
 
     bool isDefault() const { return kind == Kind::Default; }
     friend bool operator==(const Color&, const Color&) = default;
@@ -64,8 +67,13 @@ struct CellAttributes {
                                                (static_cast<unsigned>(style) << kUnderlineStyleShift));
         }
     }
-    friend bool operator==(const CellAttributes&, const CellAttributes&) = default;
+    // Compared for every cell when packing and painting, hence as two words.
+    friend bool operator==(const CellAttributes& a, const CellAttributes& b) {
+        using Words = std::array<std::uint64_t, 2>;
+        return std::bit_cast<Words>(a) == std::bit_cast<Words>(b);
+    }
 };
+static_assert(sizeof(CellAttributes) == 16);
 
 // Cell::ch values at or above this mark refer to a grapheme cluster (base character followed by
 // combining marks) interned by the Terminal; resolve them with Terminal::cellText().
@@ -90,6 +98,8 @@ struct Line {
     // True if this line continues on the next one because of autowrap (needed for reflow/copy).
     bool wrapped = false;
     LineSize size = LineSize::Normal;
+    // When output was first written to the line (milliseconds since the epoch), 0 = never.
+    std::int64_t time = 0;
 };
 
 // xterm default 256-colour palette as 0xRRGGBB.

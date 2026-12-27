@@ -2,6 +2,7 @@
 
 #include "wt/terminal/Cell.h"
 #include "wt/terminal/KittyGraphics.h"
+#include "wt/terminal/Scrollback.h"
 #include "wt/terminal/Selection.h"
 #include "wt/terminal/Sixel.h"
 #include "wt/terminal/VtParser.h"
@@ -9,7 +10,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -86,6 +86,7 @@ public:
     // width when the column count changes.
     std::size_t scrollbackSize() const { return m_scrollback.size(); }
     const Line& scrollbackLine(std::size_t index) const { return m_scrollback[index]; }
+    std::size_t scrollbackBytes() const { return m_scrollback.packedBytes(); }
     void clearScrollback();
     std::size_t scrollbackLimit() const { return m_scrollbackLimit; }
     void setScrollbackLimit(std::size_t lines);
@@ -94,7 +95,8 @@ public:
     // historyStart() and screen row 0 has screenStart(). Numbers only grow as lines scroll away.
     std::int64_t historyStart() const { return m_droppedLines; }
     std::int64_t screenStart() const { return m_droppedLines + static_cast<std::int64_t>(m_scrollback.size()); }
-    // Line at an absolute row (scrollback or current screen), nullptr if out of range.
+    // Line at an absolute row (scrollback or current screen), nullptr if out of range. Pointers to
+    // several lines can be used together, but not kept (see Scrollback::kCachedBlocks).
     const Line* absoluteLine(std::int64_t row) const;
 
     // Text of a cell: the code point, or the whole grapheme cluster for combined characters.
@@ -380,7 +382,7 @@ private:
     std::vector<Line> m_primary;
     std::vector<Line> m_alternate;
     std::vector<Line>* m_screen = &m_primary;
-    std::deque<Line> m_scrollback;
+    Scrollback m_scrollback;
     std::int64_t m_droppedLines = 0; // lines discarded from the front of the scrollback
     Line m_spareLine;                // most recently discarded line, recycled when scrolling
 
@@ -411,6 +413,7 @@ private:
     std::uint32_t m_nextKittyId = 0x80000000u; // ids the terminal assigns
     KittyDecoders m_kittyDecoders;
     std::uint64_t m_revision = 0;
+    std::int64_t m_now = 0; // time of the current feed(), for Line::time
 
     CursorShape m_defaultCursorShape = CursorShape::Block;
     bool m_defaultCursorBlink = false;

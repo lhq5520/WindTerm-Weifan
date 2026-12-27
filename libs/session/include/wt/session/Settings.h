@@ -80,7 +80,7 @@ struct CompletionSettings {
 struct Settings {
     static constexpr int kVersion = 1;
     static constexpr int kMinScrollback = 0;
-    static constexpr int kMaxScrollback = 1000000;
+    static constexpr int kMaxScrollback = 100000000;
 
     TerminalSettings terminal;
     Keymap keymap = Keymap::defaults();

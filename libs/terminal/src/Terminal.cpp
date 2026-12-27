@@ -208,6 +208,8 @@ Terminal::Terminal(int rows, int columns, std::size_t scrollbackLimit)
 }
 
 void Terminal::feed(std::string_view bytes) {
+    m_now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+                .count();
     m_parser.feed(bytes);
     ++m_revision;
 }
@@ -280,7 +282,7 @@ void Terminal::setDefaultCursorStyle(CursorShape shape, bool blinking) {
 void Terminal::setScrollbackLimit(std::size_t lines) {
     m_scrollbackLimit = lines;
     while (m_scrollback.size() > m_scrollbackLimit) {
-        m_scrollback.pop_front();
+        m_scrollback.popFront();
         ++m_droppedLines;
     }
     if (m_selection.active && std::min(m_selection.anchor.row, m_selection.extent.row) < m_droppedLines) {
@@ -391,8 +393,7 @@ void Terminal::resize(int rows, int columns) {
         // Growing pulls lines back from the scrollback.
         const int pull = std::min(static_cast<int>(m_scrollback.size()), rows - m_rows);
         for (int i = 0; i < pull; ++i) {
-            m_primary.insert(m_primary.begin(), std::move(m_scrollback.back()));
-            m_scrollback.pop_back();
+            m_primary.insert(m_primary.begin(), m_scrollback.popBack());
         }
         Line blank;
         blank.cells.assign(static_cast<std::size_t>(columns), Cell{});
@@ -460,14 +461,6 @@ void Terminal::resize(int rows, int columns) {
 
 void Terminal::reflowPrimary(int rows, int columns, int& cursorRow, int& cursorColumn,
                              std::vector<GridPoint*> tracked) {
-    if (m_placeholdersSeen) {
-        for (Line& line : m_scrollback) {
-            resolvePlaceholders(line);
-        }
-        for (Line& line : m_primary) {
-            resolvePlaceholders(line);
-        }
-    }
     // Screen rows below both the cursor and the last non-blank row carry no content.
     int lastRow = std::clamp(cursorRow, 0, m_rows - 1);
     for (int row = m_rows - 1; row > lastRow; --row) {
@@ -483,39 +476,47 @@ void Terminal::reflowPrimary(int rows, int columns, int& cursorRow, int& cursorC
     const std::int64_t lastAbsolute = screenStart() + lastRow;
     std::vector<TrackedCell> trackedCells(tracked.size());
 
-    std::vector<Line> source;
-    source.reserve(m_scrollback.size() + static_cast<std::size_t>(lastRow) + 1);
-    for (Line& line : m_scrollback) {
-        source.push_back(std::move(line));
+    const std::size_t historyLines = m_scrollback.size();
+    const std::size_t sourceLines = historyLines + static_cast<std::size_t>(lastRow) + 1;
+    const std::size_t cursorSource = historyLines + static_cast<std::size_t>(std::clamp(cursorRow, 0, m_rows - 1));
+    std::vector<std::size_t> trackedSource;
+    for (const GridPoint* point : tracked) {
+        trackedSource.push_back(
+            static_cast<std::size_t>(std::clamp(point->row, firstAbsolute, lastAbsolute) - firstAbsolute));
     }
-    const int cursorSource = static_cast<int>(source.size()) + std::clamp(cursorRow, 0, m_rows - 1);
-    for (int row = 0; row <= lastRow; ++row) {
-        source.push_back(std::move(m_primary[static_cast<std::size_t>(row)]));
-    }
-    m_scrollback.clear();
 
-    std::vector<Line> lines;
-    lines.reserve(source.size());
+    // Everything goes to a new history first (so that long ones stay packed); the lines for the
+    // screen are taken back from its end.
+    Scrollback result;
+    result.setColumns(columns);
     TrackedCell cursor;
     std::vector<TrackedCell*> active;
     std::vector<Cell> logical;
-    for (std::size_t i = 0; i < source.size(); ++i) {
-        Line& line = source[i];
-        if (static_cast<int>(i) == cursorSource) {
+    std::int64_t logicalTime = 0;
+    bool continued = false; // the previous line goes on in this one
+    std::vector<Line> wrapped;
+    auto addLine = [&](std::size_t i, Line&& line) {
+        if (m_placeholdersSeen) {
+            resolvePlaceholders(line);
+        }
+        if (i == cursorSource) {
             cursor.cell = static_cast<int>(logical.size()) + cursorColumn;
             active.push_back(&cursor);
         }
         for (std::size_t t = 0; t < tracked.size(); ++t) {
-            const std::int64_t row = std::clamp(tracked[t]->row, firstAbsolute, lastAbsolute);
-            if (row - firstAbsolute == static_cast<std::int64_t>(i)) {
+            if (trackedSource[t] == i) {
                 const int column = tracked[t]->row > lastAbsolute ? m_columns - 1 : tracked[t]->column;
                 trackedCells[t].cell = static_cast<int>(logical.size()) + column;
                 active.push_back(&trackedCells[t]);
             }
         }
+        if (!continued) {
+            logicalTime = line.time;
+        }
         logical.insert(logical.end(), line.cells.begin(), line.cells.end());
-        if (line.wrapped && i + 1 < source.size()) {
-            continue;
+        continued = line.wrapped && i + 1 < sourceLines;
+        if (continued) {
+            return;
         }
         // End of a logical line: drop trailing default blanks, but keep the cursor cell.
         std::size_t used = logical.size();
@@ -526,33 +527,54 @@ void Terminal::reflowPrimary(int rows, int columns, int& cursorRow, int& cursorC
             used = std::max(used, static_cast<std::size_t>(cursor.cell) + 1);
         }
         logical.resize(used, Cell{});
-        const int firstOut = static_cast<int>(lines.size());
-        wrapLogicalLine(logical, columns, lines, active);
-        // Rows past the logical line's last row (blank tail) stay on its last row.
+        const int firstOut = static_cast<int>(result.size());
+        wrapLogicalLine(logical, columns, wrapped, active);
         for (TrackedCell* t : active) {
-            t->row = std::max(t->row, firstOut);
+            // Rows past the logical line's last row (blank tail) stay on its last row.
+            t->row = firstOut + std::max(t->row, 0);
         }
+        for (Line& out : wrapped) {
+            out.time = logicalTime;
+            result.push(std::move(out));
+        }
+        wrapped.clear();
         logical.clear();
         active.clear();
+    };
+    // Packed lines that stay as they are need not be unpacked.
+    auto keepBlock = [&](std::size_t first, std::size_t count) {
+        return !continued && !m_placeholdersSeen &&
+               std::none_of(trackedSource.begin(), trackedSource.end(),
+                            [&](std::size_t row) { return row >= first && row < first + count; });
+    };
+    m_scrollback.drainTo(result, keepBlock, addLine);
+    for (int row = 0; row <= lastRow; ++row) {
+        addLine(historyLines + static_cast<std::size_t>(row), std::move(m_primary[static_cast<std::size_t>(row)]));
     }
+    m_scrollback = std::move(result);
+
     int newCursorRow = cursor.row;
     const int newCursorColumn = cursor.column;
+    const int total = static_cast<int>(m_scrollback.size());
     if (newCursorRow < 0) {
-        newCursorRow = std::max(0, static_cast<int>(lines.size()) - 1);
+        newCursorRow = std::max(0, total - 1);
     }
 
     // The last `rows` lines form the screen, as long as the cursor stays visible.
-    const int total = static_cast<int>(lines.size());
     int top = std::max(0, total - rows);
     top = std::min(top, newCursorRow);
-    for (int i = 0; i < top; ++i) {
-        pushScrollback(std::move(lines[static_cast<std::size_t>(i)]));
-    }
     Line blank;
     blank.cells.assign(static_cast<std::size_t>(columns), Cell{});
     m_primary.assign(static_cast<std::size_t>(rows), blank);
-    for (int row = 0; row < rows && top + row < total; ++row) {
-        m_primary[static_cast<std::size_t>(row)] = std::move(lines[static_cast<std::size_t>(top + row)]);
+    for (int row = total - 1; row >= top; --row) {
+        Line line = m_scrollback.popBack();
+        if (row - top < rows) {
+            m_primary[static_cast<std::size_t>(row - top)] = std::move(line);
+        }
+    }
+    while (m_scrollback.size() > m_scrollbackLimit) {
+        m_scrollback.popFront();
+        ++m_droppedLines;
     }
     cursorRow = newCursorRow - top;
     cursorColumn = std::min(newCursorColumn, columns - 1);
@@ -691,6 +713,7 @@ void Terminal::eraseLines(int from, int to) {
         line.cells.assign(static_cast<std::size_t>(m_columns), blank);
         line.wrapped = false;
         line.size = LineSize::Normal;
+        line.time = 0;
     }
     if (from < to) {
         touchRows(from, to - 1);
@@ -702,10 +725,15 @@ void Terminal::pushScrollback(Line&& line) {
         m_spareLine = std::move(line);
         ++m_droppedLines;
     } else {
-        m_scrollback.push_back(std::move(line));
+        if (m_scrollback.empty()) {
+            m_scrollback.setColumns(m_columns);
+        }
+        m_spareLine = m_scrollback.push(std::move(line)); // its buffer is reused by scrollUp()
         while (m_scrollback.size() > m_scrollbackLimit) {
-            m_spareLine = std::move(m_scrollback.front()); // its buffer is reused by scrollUp()
-            m_scrollback.pop_front();
+            Line dropped = m_scrollback.popFront();
+            if (m_spareLine.cells.capacity() == 0) {
+                m_spareLine = std::move(dropped);
+            }
             ++m_droppedLines;
         }
     }
@@ -1628,7 +1656,7 @@ std::vector<Terminal::PlaceholderRun> Terminal::placeholderRuns(const Line& line
     auto colorNumber = [](const Color& color) -> std::uint32_t {
         switch (color.kind) {
         case Color::Kind::Default: return 0;
-        case Color::Kind::Indexed: return color.index;
+        case Color::Kind::Indexed: return color.index();
         case Color::Kind::Rgb:
             return (static_cast<std::uint32_t>(color.r) << 16) | (static_cast<std::uint32_t>(color.g) << 8) | color.b;
         }
@@ -2091,6 +2119,9 @@ void Terminal::print(char32_t cp) {
     if (width == 2) {
         line.cells[static_cast<std::size_t>(col + 1)] = Cell{0, m_attributes, 0};
     }
+    if (line.time == 0) {
+        line.time = m_now;
+    }
     m_lastPrinted = cp;
     m_placeholdersSeen = m_placeholdersSeen || cp == kKittyPlaceholder;
 
@@ -2107,30 +2138,42 @@ void Terminal::printAscii(std::string_view text) {
         VtHandler::printAscii(text); // line drawing / insert mode: the general path
         return;
     }
-    int touchedRow = -1;
-    for (char c : text) {
+    const char* in = text.data();
+    std::size_t left = text.size();
+    while (left > 0) {
         if (m_pendingWrap && m_modes.autoWrap) {
             currentLine().wrapped = true;
             m_cursor.column = 0;
             lineFeed();
         }
         m_pendingWrap = false;
-        if (m_cursor.row != touchedRow) {
-            touchedRow = m_cursor.row;
-            touchRows(touchedRow, touchedRow);
-        }
+        touchRows(m_cursor.row, m_cursor.row);
         Line& line = currentLine();
-        const int col = m_cursor.column;
-        Cell& cell = line.cells[static_cast<std::size_t>(col)];
-        if (cell.width != 1) {
-            splitWideCharAt(line, col); // overwriting half of a wide character
+        if (line.time == 0) {
+            line.time = m_now;
         }
-        cell = Cell{static_cast<char32_t>(static_cast<unsigned char>(c)), m_attributes, 1};
-        if (col + 1 >= m_columns) {
+        // As much as fits on this line in one go.
+        const int col = m_cursor.column;
+        const auto count = std::min(left, static_cast<std::size_t>(m_columns - col));
+        splitWideCharAt(line, col); // overwriting half of a wide character
+        splitWideCharAt(line, col + static_cast<int>(count));
+        Cell* cells = line.cells.data() + col;
+        Cell cell{U' ', m_attributes, 1};
+        for (std::size_t i = 0; i < count; ++i) {
+            cell.ch = static_cast<unsigned char>(in[i]);
+            cells[i] = cell;
+        }
+        in += count;
+        left -= count;
+        if (col + static_cast<int>(count) >= m_columns) {
             m_cursor.column = m_columns - 1;
             m_pendingWrap = m_modes.autoWrap;
+            if (!m_modes.autoWrap && left > 0) { // the rest overwrites the last column
+                in += left - 1;
+                left = 1;
+            }
         } else {
-            m_cursor.column = col + 1;
+            m_cursor.column = col + static_cast<int>(count);
         }
     }
     if (!text.empty()) {
@@ -2477,13 +2520,13 @@ std::string colorSgr(const Color& color, int base) {
     switch (color.kind) {
     case Color::Kind::Default: return {};
     case Color::Kind::Indexed:
-        if (base != 58 && color.index < 8) {
-            return std::to_string(base - 8 + color.index);
+        if (base != 58 && color.index() < 8) {
+            return std::to_string(base - 8 + color.index());
         }
-        if (base != 58 && color.index < 16) {
-            return std::to_string((base == 38 ? 90 : 100) + color.index - 8);
+        if (base != 58 && color.index() < 16) {
+            return std::to_string((base == 38 ? 90 : 100) + color.index() - 8);
         }
-        return std::to_string(base) + ":5:" + std::to_string(color.index);
+        return std::to_string(base) + ":5:" + std::to_string(color.index());
     case Color::Kind::Rgb:
         return std::to_string(base) + ":2::" + std::to_string(color.r) + ":" + std::to_string(color.g) + ":" +
                std::to_string(color.b);

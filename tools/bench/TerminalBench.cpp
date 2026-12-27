@@ -64,5 +64,31 @@ int main(int argc, char** argv) {
                     static_cast<double>(data.size()) / (1024.0 * 1024.0) / seconds, megabytes, seconds,
                     terminal.scrollbackSize());
     }
+    // A long history: memory for its lines and the time a new width takes.
+    for (int kind : {0, 3}) {
+        std::string data;
+        if (kind == 3) {
+            for (int i = 1; i <= 1000000; ++i) {
+                data += std::to_string(i) + "\r\n";
+            }
+        } else {
+            data = makeWorkload(0, 100 * 1000000);
+        }
+        wt::terminal::Terminal terminal(50, 120, 100000000);
+        const auto start = std::chrono::steady_clock::now();
+        terminal.feed(data);
+        const auto fed = std::chrono::steady_clock::now();
+        const double megabyte = 1024.0 * 1024.0;
+        const auto bytes = static_cast<double>(terminal.scrollbackBytes());
+        terminal.resize(50, 80);
+        const auto resized = std::chrono::steady_clock::now();
+        terminal.resize(50, 100);
+        const std::chrono::duration<double, std::milli> narrow = resized - fed;
+        const std::chrono::duration<double, std::milli> wide = std::chrono::steady_clock::now() - resized;
+        std::printf("history %-8s %zu lines in %.2f s, %.1f MB for %.1f MB of output; narrower %.0f ms, wider %.0f ms\n",
+                    kind == 3 ? "seq 1M" : "ascii", terminal.scrollbackSize(),
+                    std::chrono::duration<double>(fed - start).count(), bytes / megabyte,
+                    static_cast<double>(data.size()) / megabyte, narrow.count(), wide.count());
+    }
     return 0;
 }
