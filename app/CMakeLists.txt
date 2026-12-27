@@ -49,6 +49,10 @@ add_library(wt_app STATIC
     src/TerminalWidget.cpp
     src/TerminalWidgetExtras.cpp
     src/TerminalWidget.h
+    src/TransferBar.cpp
+    src/TransferBar.h
+    src/TransferDialog.cpp
+    src/TransferDialog.h
     src/Translations.cpp
     src/Translations.h
     src/TriggerEditDialog.cpp
@@ -81,7 +85,7 @@ if(UNIX AND NOT APPLE)
     target_compile_definitions(wt_app PUBLIC WT_HAVE_SECRET_SERVICE=1)
 endif()
 target_include_directories(wt_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(wt_app PUBLIC Qt6::Widgets wt::terminal wt::platform wt::net wt::session)
+target_link_libraries(wt_app PUBLIC Qt6::Widgets wt::terminal wt::platform wt::net wt::session wt::transfer)
 target_compile_definitions(wt_app PUBLIC QT_NO_KEYWORDS QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII)
 wt_configure_target(wt_app)
 

@@ -35,6 +35,10 @@ public:
 
     bool start(int rows, int columns, QString* error) override;
     void write(std::string_view bytes) override;
+    void writeBinary(std::string_view bytes) override;
+    bool isTransparent() const override {
+        return m_options.line.flowControl != wt::platform::FlowControl::XonXoff;
+    }
     void resize(int, int, int, int) override {} // serial lines have no window size
     void terminate() override;
     bool isRunning() const override { return !m_finished && (m_port || m_reopenTimer.isActive()); }

@@ -344,6 +344,12 @@ void TelnetBackend::write(std::string_view bytes) {
     queue(m_protocol->encode(bytes));
 }
 
+void TelnetBackend::writeBinary(std::string_view bytes) {
+    if (m_state == State::Connected && m_protocol) {
+        queue(m_protocol->encodeBinary(bytes));
+    }
+}
+
 void TelnetBackend::sendCommand(wt::net::TelnetCommand command) {
     if (m_state == State::Connected) {
         queue(wt::net::TelnetProtocol::command(command));

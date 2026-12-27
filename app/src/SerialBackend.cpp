@@ -169,6 +169,13 @@ void SerialBackend::write(std::string_view bytes) {
     flushWrites();
 }
 
+void SerialBackend::writeBinary(std::string_view bytes) {
+    if (m_port) {
+        m_pendingWrite += bytes;
+        flushWrites();
+    }
+}
+
 void SerialBackend::flushWrites() {
     while (m_port && !m_pendingWrite.empty()) {
         const auto result = m_port->write(m_pendingWrite);

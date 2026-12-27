@@ -20,6 +20,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QStandardPaths>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTreeWidget>
@@ -235,6 +236,13 @@ QWidget* SettingsDialog::createWindowPage() {
     form->addRow(m_brackets);
     form->addRow(m_syntax);
     form->addRow(tr("Online search:"), m_searchUrl);
+    m_downloadDirectory = new QLineEdit(QString::fromStdString(m_original.transfer.downloadDirectory), page);
+    m_downloadDirectory->setObjectName(QStringLiteral("downloadDirectory"));
+    m_downloadDirectory->setPlaceholderText(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+    m_autoReceive = check(tr("Receive files from sz without asking"), m_original.transfer.autoReceive,
+                          QStringLiteral("autoReceive"));
+    form->addRow(tr("Save received files in:"), m_downloadDirectory);
+    form->addRow(m_autoReceive);
     form->addRow(tr("Lock the screen when idle for:"), lockRow);
     form->addRow(QString(), m_lockStatus);
     return page;
@@ -496,6 +504,8 @@ Settings SettingsDialog::settings() const {
     s.confirmCloseRunning = m_confirmClose->isChecked();
     s.keymap = editedKeymap(nullptr);
     s.knownHostsFile = m_knownHosts->text().trimmed().toStdString();
+    s.transfer.downloadDirectory = m_downloadDirectory->text().trimmed().toStdString();
+    s.transfer.autoReceive = m_autoReceive->isChecked();
     s.logging.autoStart = m_logAutoStart->isChecked();
     s.logging.directory = m_logDirectory->text().trimmed().toStdString();
     s.logging.fileName = m_logFileName->text().trimmed().toStdString();

@@ -88,6 +88,8 @@ public:
     std::string receive(std::string_view bytes, std::string& reply);
     // Encodes terminal input for the wire: doubles IAC and applies the NVT new-line rules.
     std::string encode(std::string_view input) const;
+    // The same for data that is not typed text: a CR stays a CR.
+    std::string encodeBinary(std::string_view input) const;
     // Records a new window size; returns the NAWS report to send (empty while NAWS is off).
     std::string resize(int rows, int columns);
     static std::string command(TelnetCommand command);

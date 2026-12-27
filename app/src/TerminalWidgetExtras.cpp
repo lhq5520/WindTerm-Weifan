@@ -5,6 +5,9 @@
 
 #include "wt/terminal/KeyEncoder.h"
 
+#include <QDragEnterEvent>
+#include <QMimeData>
+#include <QUrl>
 #include <QApplication>
 #include <QClipboard>
 #include <QDateTime>
@@ -121,6 +124,32 @@ void TerminalWidget::setBehaviour(const TerminalBehaviour& behaviour) {
 
 void TerminalWidget::pasteFromClipboard() {
     requestPaste(QApplication::clipboard()->text());
+}
+
+void TerminalWidget::dragEnterEvent(QDragEnterEvent* event) {
+    if (event->mimeData()->hasUrls() || event->mimeData()->hasText()) {
+        event->acceptProposedAction();
+    }
+}
+
+void TerminalWidget::dragMoveEvent(QDragMoveEvent* event) {
+    event->acceptProposedAction();
+}
+
+void TerminalWidget::dropEvent(QDropEvent* event) {
+    QStringList files;
+    for (const QUrl& url : event->mimeData()->urls()) {
+        if (url.isLocalFile()) {
+            files << url.toLocalFile();
+        }
+    }
+    event->acceptProposedAction();
+    setFocus();
+    if (!files.isEmpty()) {
+        Q_EMIT filesDropped(files);
+    } else {
+        requestPaste(event->mimeData()->text());
+    }
 }
 
 void TerminalWidget::requestPaste(const QString& text) {

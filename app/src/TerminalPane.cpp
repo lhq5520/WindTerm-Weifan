@@ -5,10 +5,12 @@
 #include "PtyBackend.h"
 #include "SearchBar.h"
 #include "TerminalWidget.h"
+#include "TransferBar.h"
 
 #include <QApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QVBoxLayout>
 
 TerminalPane::TerminalPane(AppContext* context, QWidget* parent)
@@ -16,7 +18,8 @@ TerminalPane::TerminalPane(AppContext* context, QWidget* parent)
       m_context(context),
       m_session(new TerminalSession(this)),
       m_terminal(new TerminalWidget(this)),
-      m_searchBar(nullptr) {
+      m_searchBar(nullptr),
+      m_transferBar(new TransferBar(m_session, this)) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
@@ -24,6 +27,7 @@ TerminalPane::TerminalPane(AppContext* context, QWidget* parent)
     m_searchBar = new SearchBar(m_terminal, this);
     m_searchBar->hide();
     layout->addWidget(m_searchBar);
+    layout->addWidget(m_transferBar);
     layout->addWidget(m_terminal, 1);
     setFocusProxy(m_terminal);
 
@@ -52,6 +56,11 @@ void TerminalPane::wireSession() {
             m_context->recordCommand(historyContext(), command);
         }
     });
+}
+
+QString TerminalPane::downloadDirectory() const {
+    const QString chosen = m_context ? QString::fromStdString(m_context->settings().transfer.downloadDirectory) : QString();
+    return chosen.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) : chosen;
 }
 
 QString TerminalPane::historyContext() const {
@@ -208,6 +217,8 @@ void TerminalPane::applySettings() {
     m_terminal->setAppearance(TerminalAppearance::fromSettings(settings, themeOverride));
     m_terminal->setBehaviour(TerminalBehaviour::fromSettings(settings.window));
     m_session->terminal().setScrollbackLimit(static_cast<std::size_t>(settings.terminal.scrollbackLines));
+    m_transferBar->setDownloadDirectory(downloadDirectory());
+    m_transferBar->setAutoReceive(settings.transfer.autoReceive);
     m_session->setTriggers(m_context->triggers());
     m_terminal->setHighlightRules(m_context->triggers());
     if (settings.completion.enabled) {

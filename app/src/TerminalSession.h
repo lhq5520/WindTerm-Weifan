@@ -5,6 +5,7 @@
 
 #include "wt/session/SessionLog.h"
 #include "wt/terminal/Terminal.h"
+#include "wt/transfer/Transfer.h"
 
 #include <QObject>
 #include <QPointer>
@@ -55,6 +56,14 @@ public:
     // Typed each time the backend connects, once the other side has shown something.
     void setLoginInput(const QByteArray& bytes) { m_loginInput = bytes; }
 
+    // File transfer inside the session (X/Y/ZMODEM). Meanwhile the output belongs to the transfer
+    // and typed input is ignored, except for Ctrl+C, which cancels.
+    bool startTransfer(wt::transfer::Options options);
+    // Stops a running transfer or declines one the other side offered.
+    void cancelTransfer();
+    const wt::transfer::Transfer* transfer() const { return m_transfer.get(); }
+    bool isTransferring() const { return m_transfer != nullptr; }
+
     // Session log (see wt::session::SessionLogger).
     bool startLog(const QString& path, wt::session::LogFormat format, bool timestamps, QString* error = nullptr);
     void stopLog();
@@ -87,10 +96,16 @@ Q_SIGNALS:
     void clipboardWriteRequested(char target, const QString& text);
     void inputSent(const QByteArray& bytes);
     void loggingChanged(bool logging);
+    // The other side started `sz` (it sends) or `rz` (it waits for files).
+    void transferOffered(bool remoteSends);
+    void transferProgress();
+    void transferFinished(const QString& error, const QStringList& files);
 
 private:
     void onData(const QByteArray& bytes);
     void onFinished(int exitCode);
+    void showOutput(std::string_view data);
+    void checkTransfer();
 
     wt::terminal::Terminal m_terminal;
     wt::session::SessionLogger m_log;
@@ -104,4 +119,8 @@ private:
     QByteArray m_loginInput;
     QTimer m_loginTimer; // running: the login input is due
     bool m_loginPending = false;
+    std::unique_ptr<wt::transfer::Transfer> m_transfer;
+    wt::transfer::ZModemDetector m_transferDetector;
+    bool m_transferOffered = false;
+    QTimer m_transferTimer;
 };

@@ -301,6 +301,8 @@ TerminalPane* MainWindow::createPane() {
     });
     connect(pane->terminal(), &TerminalWidget::contextMenuAboutToShow, this,
             [this, pane](QMenu* menu) { contextMenuEntries(pane, menu); });
+    connect(pane->terminal(), &TerminalWidget::filesDropped, this,
+            [this, pane](const QStringList& files) { onFilesDropped(pane, files); });
     connect(pane->terminal(), &TerminalWidget::localModeChanged, this, &MainWindow::syncLocalMode);
     pane->terminal()->setPasteHandler([this, pane](const QString& text) { pasteInto(pane, text, false); });
     return pane;
@@ -862,8 +864,8 @@ void MainWindow::triggerAction(Action id) {
     case Action::FreeType:
         updateSettings([&](wt::session::Settings& s) { s.window.freeType = action(id)->isChecked(); });
         break;
-    case Action::SendFile:
-    case Action::ReceiveFile:
+    case Action::SendFile: sendFiles(pane, {}); break;
+    case Action::ReceiveFile: receiveFiles(pane); break;
     case Action::LocalFiles:
     case Action::RemoteMonitor:
     case Action::NetworkTools:
@@ -943,6 +945,8 @@ void MainWindow::createMenus() {
     session->addAction(action(Action::SendBreak));
     session->addAction(action(Action::PortForwarding));
     session->addAction(action(Action::ToggleFileBrowser));
+    session->addAction(action(Action::SendFile));
+    session->addAction(action(Action::ReceiveFile));
     session->addSeparator();
     session->addAction(action(Action::ToggleSessionLog));
     session->addAction(tr("Open Logs Folder"), this, [this] {

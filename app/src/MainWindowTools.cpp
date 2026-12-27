@@ -11,9 +11,13 @@
 #include "TerminalPane.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
+#include "TransferBar.h"
+#include "TransferDialog.h"
 
 #include "wt/session/Settings.h"
 
+#include <QRegularExpression>
+#include <QCursor>
 #include <QApplication>
 #include <QClipboard>
 #include <QColorDialog>
@@ -38,6 +42,20 @@
 using wt::session::Action;
 
 namespace {
+
+QString quoteForShell(const QString& path) {
+#ifdef Q_OS_WIN
+    return path.contains(QLatin1Char(' ')) ? QLatin1Char('"') + path + QLatin1Char('"') : path;
+#else
+    static const QRegularExpression plain(QStringLiteral("^[A-Za-z0-9_@%+=:,./-]+$"));
+    if (plain.match(path).hasMatch()) {
+        return path;
+    }
+    QString inner = path;
+    inner.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
+    return QLatin1Char('\'') + inner + QLatin1Char('\'');
+#endif
+}
 
 QIcon colorIcon(const QColor& color) {
     if (!color.isValid()) {
@@ -670,4 +688,57 @@ void MainWindow::syncLocalMode() {
     if (m_modeLabel) {
         m_modeLabel->setVisible(on);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// File transfers inside the session
+
+void MainWindow::sendFiles(TerminalPane* pane, const QStringList& files) {
+    if (!pane || !pane->session()->isRunning()) {
+        return;
+    }
+    TransferDialog dialog(true, {}, this);
+    dialog.setFiles(files);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const auto options = dialog.options();
+    if (dialog.startRemote()) {
+        QStringList chosen;
+        for (const std::string& file : options.files) {
+            chosen << QString::fromStdString(file);
+        }
+        pane->transferBar()->setPendingFiles(chosen);
+        pane->session()->sendBytes("rz\r");
+    } else {
+        pane->session()->startTransfer(options);
+    }
+}
+
+void MainWindow::receiveFiles(TerminalPane* pane) {
+    if (!pane || !pane->session()->isRunning()) {
+        return;
+    }
+    TransferDialog dialog(false, pane->downloadDirectory(), this);
+    if (dialog.exec() == QDialog::Accepted) {
+        pane->session()->startTransfer(dialog.options());
+    }
+}
+
+void MainWindow::onFilesDropped(TerminalPane* pane, const QStringList& files) {
+    auto insertPaths = [pane, files] {
+        QStringList quoted;
+        for (const QString& file : files) {
+            quoted << quoteForShell(file);
+        }
+        pane->terminal()->paste(quoted.join(QLatin1Char(' ')) + QLatin1Char(' '));
+    };
+    if (!pane->isRemote()) {
+        insertPaths(); // the program sees the same files
+        return;
+    }
+    QMenu menu(this);
+    connect(menu.addAction(tr("Send with ZMODEM (rz)...")), &QAction::triggered, this, [this, pane, files] { sendFiles(pane, files); });
+    connect(menu.addAction(tr("Insert the Paths")), &QAction::triggered, this, insertPaths);
+    menu.exec(QCursor::pos());
 }

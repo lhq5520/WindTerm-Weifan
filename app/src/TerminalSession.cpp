@@ -50,6 +50,13 @@ TerminalSession::TerminalSession(QObject* parent) : QObject(parent), m_terminal(
             sendBytes({m_loginInput.constData(), static_cast<std::size_t>(m_loginInput.size())});
         }
     });
+    m_transferTimer.setSingleShot(true);
+    connect(&m_transferTimer, &QTimer::timeout, this, [this] {
+        if (m_transfer) {
+            m_transfer->timeout();
+            checkTransfer();
+        }
+    });
     connect(&m_triggers, &TriggerRunner::sendRequested, this,
             [this](const QByteArray& bytes) { sendBytes(std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size()))); });
 }
@@ -107,10 +114,84 @@ void TerminalSession::onData(const QByteArray& bytes) {
     if (m_loginPending) { // wait until the greeting and the prompt are complete
         m_loginTimer.start(kLoginPauseMs);
     }
+    if (m_transfer) {
+        const std::size_t used = m_transfer->receive(data);
+        const bool ended = m_transfer->finished();
+        checkTransfer();
+        if (ended && used < data.size()) {
+            showOutput(data.substr(used));
+        }
+        return;
+    }
+    std::size_t offset = 0;
+    const auto found = m_transferDetector.feed(data, offset);
+    if (found == wt::transfer::ZModemDetector::Result::None) {
+        if (m_transferOffered && data.find("\x18\x18\x18\x18\x18") != std::string_view::npos) {
+            m_transferOffered = false; // the other side lost patience
+            Q_EMIT transferFinished(tr("the other side gave up"), {});
+        }
+        showOutput(data);
+        return;
+    }
+    showOutput(data.substr(0, offset)); // what follows is the first frame, sent again when we answer
+    if (!m_transferOffered) {
+        m_transferOffered = true;
+        Q_EMIT transferOffered(found == wt::transfer::ZModemDetector::Result::RemoteSends);
+    }
+}
+
+void TerminalSession::showOutput(std::string_view data) {
     m_terminal.feed(data);
     m_log.write(data);
     m_triggers.feed(data);
     Q_EMIT outputReceived();
+}
+
+bool TerminalSession::startTransfer(wt::transfer::Options options) {
+    if (!isRunning() || m_transfer) {
+        return false;
+    }
+    m_transferOffered = false;
+    m_transferDetector.reset();
+    // Telnet and serial lines may act on control characters.
+    options.escapeControls = options.escapeControls || !m_backend->isTransparent();
+    m_transfer = wt::transfer::Transfer::create(
+        options, {[this](std::string_view bytes) {
+                      if (m_backend && !m_finished) {
+                          m_backend->writeBinary(bytes);
+                      }
+                  },
+                  [this] { Q_EMIT transferProgress(); }});
+    Q_EMIT transferProgress();
+    m_transfer->start();
+    checkTransfer();
+    return true;
+}
+
+void TerminalSession::checkTransfer() {
+    if (!m_transfer->finished()) {
+        m_transferTimer.start(m_transfer->timeoutMs());
+        return;
+    }
+    m_transferTimer.stop();
+    const auto done = std::move(m_transfer); // input and output go to the terminal again
+    QStringList files;
+    for (const std::string& file : done->completedFiles()) {
+        files << QString::fromStdString(file);
+    }
+    Q_EMIT transferFinished(QString::fromStdString(done->error()), files);
+}
+
+void TerminalSession::cancelTransfer() {
+    if (m_transfer) {
+        m_transfer->cancel();
+        checkTransfer();
+    } else if (m_transferOffered) {
+        m_transferOffered = false;
+        if (m_backend && !m_finished) {
+            m_backend->writeBinary(std::string(8, '\x18') + std::string(8, '\b'));
+        }
+    }
 }
 
 void TerminalSession::sendInput(std::string_view bytes) {
@@ -146,12 +227,22 @@ void TerminalSession::onFinished(int exitCode) {
     }
     m_finished = true;
     m_exitCode = exitCode;
+    m_transferOffered = false;
+    if (m_transfer) {
+        cancelTransfer();
+    }
     Q_EMIT outputReceived();
     Q_EMIT finished(exitCode);
 }
 
 void TerminalSession::sendBytes(std::string_view bytes) {
     if (!m_backend || m_finished || bytes.empty()) {
+        return;
+    }
+    if (m_transfer) {
+        if (bytes == "\x03") {
+            cancelTransfer();
+        }
         return;
     }
     m_backend->write(bytes);

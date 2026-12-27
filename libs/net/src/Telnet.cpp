@@ -475,6 +475,24 @@ std::string TelnetProtocol::receive(std::string_view bytes, std::string& reply) 
     return data;
 }
 
+std::string TelnetProtocol::encodeBinary(std::string_view input) const {
+    if (m_config.raw) {
+        return std::string(input);
+    }
+    const bool binary = localEnabled(kOptBinary);
+    std::string out;
+    out.reserve(input.size() + 16);
+    for (const char c : input) {
+        out += c;
+        if (static_cast<std::uint8_t>(c) == kIac) {
+            out += c;
+        } else if (c == '\r' && !binary) {
+            out += '\0';
+        }
+    }
+    return out;
+}
+
 std::string TelnetProtocol::encode(std::string_view input) const {
     const bool binary = localEnabled(kOptBinary);
     std::string out;

@@ -60,6 +60,13 @@ struct LoggingSettings {
     friend bool operator==(const LoggingSettings&, const LoggingSettings&) = default;
 };
 
+struct TransferSettings {
+    std::string downloadDirectory; // empty: the user's download folder
+    bool autoReceive = false;      // take files from `sz` without asking
+
+    friend bool operator==(const TransferSettings&, const TransferSettings&) = default;
+};
+
 enum class CredentialStoreKind { Vault, System };
 
 struct SecuritySettings {
@@ -122,6 +129,7 @@ struct Settings {
     bool confirmCloseRunning = true;
     std::string knownHostsFile; // empty: ~/.ssh/known_hosts
     LoggingSettings logging;
+    TransferSettings transfer;
     std::vector<TriggerRule> triggers;
     CompletionSettings completion;
     SecuritySettings security;

@@ -11,6 +11,7 @@
 class AppContext;
 class SearchBar;
 class TerminalWidget;
+class TransferBar;
 
 // One terminal in a tab: the view, its find bar and the session it shows.
 class TerminalPane : public QWidget {
@@ -23,6 +24,8 @@ public:
     TerminalSession* session() const { return m_session; }
     TerminalWidget* terminal() const { return m_terminal; }
     SearchBar* searchBar() const { return m_searchBar; }
+    TransferBar* transferBar() const { return m_transferBar; }
+    QString downloadDirectory() const;
 
     // Starts a local process.
     bool startLocal(const TerminalSession::Options& options);
@@ -70,6 +73,7 @@ private:
     TerminalSession* m_session;
     TerminalWidget* m_terminal;
     SearchBar* m_searchBar;
+    TransferBar* m_transferBar;
     std::optional<wt::session::SessionProfile> m_profile;
     TerminalSession::Options m_localOptions; // how the local process was started
     QString m_fallbackTitle;

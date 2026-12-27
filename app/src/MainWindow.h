@@ -81,6 +81,9 @@ public Q_SLOTS:
     // Asks for a new session of `kind` (SSH, Telnet, serial, local) and opens it.
     void newSession(const wt::session::SessionProfile& profile);
     void importSessions();
+    void sendFiles(TerminalPane* pane, const QStringList& files);
+    void receiveFiles(TerminalPane* pane);
+    void onFilesDropped(TerminalPane* pane, const QStringList& files);
     void reconnectActive();
     // Telnet BREAK / serial break condition on the active pane.
     void sendBreak();

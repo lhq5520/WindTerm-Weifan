@@ -19,7 +19,11 @@ public:
     virtual bool start(int rows, int columns, QString* error) = 0;
     // May be called before the backend is connected; implementations queue or drop the data.
     virtual void write(std::string_view bytes) = 0;
+    // File transfers: the bytes must arrive as they are (no newline translation, no echo).
+    virtual void writeBinary(std::string_view bytes) { write(bytes); }
     virtual void resize(int rows, int columns, int pixelWidth, int pixelHeight) = 0;
+    // Whether every byte value passes unchanged in both directions.
+    virtual bool isTransparent() const { return true; }
     // Ends the session for good (tab closed). Does not emit finished().
     virtual void terminate() = 0;
     virtual bool isRunning() const = 0;

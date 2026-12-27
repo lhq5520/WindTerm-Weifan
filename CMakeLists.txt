@@ -38,6 +38,7 @@ add_subdirectory(libs/platform)
 add_subdirectory(libs/terminal)
 add_subdirectory(libs/net)
 add_subdirectory(libs/session)
+add_subdirectory(libs/transfer)
 
 set(WT_HAVE_VAULT OFF)
 set(WT_CRYPTO_BACKEND_RESOLVED "")

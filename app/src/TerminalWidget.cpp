@@ -198,6 +198,7 @@ TerminalWidget::TerminalWidget(QWidget* parent) : QAbstractScrollArea(parent) {
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
     viewport()->setAttribute(Qt::WA_OpaquePaintEvent, true);
     viewport()->setCursor(Qt::IBeamCursor);
+    viewport()->setAcceptDrops(true);
     viewport()->setMouseTracking(true); // hover motion for ?1003 and links
 
     m_autoScrollTimer.setInterval(kAutoScrollIntervalMs);

@@ -172,10 +172,14 @@ Q_SIGNALS:
     void localModeChanged(bool enabled);
     // From local mode: '/' and n / N.
     void searchRequested();
+    void filesDropped(const QStringList& files);
     void searchStepRequested(bool forward);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
     void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;

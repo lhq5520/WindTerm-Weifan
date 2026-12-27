@@ -80,6 +80,8 @@ core::Json Settings::toJson() const {
     json["customThemes"] = std::move(themes);
     json["confirmCloseRunning"] = confirmCloseRunning;
     json["knownHostsFile"] = knownHostsFile;
+    json["transfer"]["downloadDirectory"] = transfer.downloadDirectory;
+    json["transfer"]["autoReceive"] = transfer.autoReceive;
     core::Json& l = json["logging"];
     l["autoStart"] = logging.autoStart;
     l["directory"] = logging.directory;
@@ -227,6 +229,8 @@ Settings Settings::fromJson(const core::Json& json, std::vector<std::string>* wa
     }
     s.confirmCloseRunning = json["confirmCloseRunning"].toBool(true);
     s.knownHostsFile = json["knownHostsFile"].toString();
+    s.transfer.downloadDirectory = json["transfer"]["downloadDirectory"].toString();
+    s.transfer.autoReceive = json["transfer"]["autoReceive"].toBool(false);
     const core::Json& l = json["logging"];
     s.logging.autoStart = l["autoStart"].toBool(false);
     s.logging.directory = l["directory"].toString();

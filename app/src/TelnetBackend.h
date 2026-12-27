@@ -46,6 +46,8 @@ public:
 
     bool start(int rows, int columns, QString* error) override;
     void write(std::string_view bytes) override;
+    void writeBinary(std::string_view bytes) override;
+    bool isTransparent() const override { return m_options.telnet.raw; }
     void resize(int rows, int columns, int pixelWidth, int pixelHeight) override;
     void terminate() override;
     bool isRunning() const override { return m_state != State::Finished && m_state != State::Idle; }

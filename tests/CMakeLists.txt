@@ -26,6 +26,14 @@ wt_add_test(wt_net_tests SOURCES net/NetTests.cpp net/TelnetTests.cpp net/SocksS
 wt_add_test(wt_session_tests SOURCES session/SessionTests.cpp session/SessionLogTests.cpp session/ImportTests.cpp LIBS wt::session
             LABELS "unit;session")
 
+# With lrzsz installed, the protocols also run against its programs.
+wt_add_test(wt_transfer_tests SOURCES transfer/TransferTests.cpp LIBS wt::transfer LABELS "unit;transfer")
+find_program(WT_SZ NAMES lsz sz)
+find_program(WT_RZ NAMES lrz rz)
+if(WT_SZ AND WT_RZ AND NOT WIN32)
+    target_compile_definitions(wt_transfer_tests PRIVATE WT_SZ="${WT_SZ}" WT_RZ="${WT_RZ}")
+endif()
+
 if(WT_HAVE_VAULT)
     wt_add_test(wt_security_tests SOURCES security/SecurityTests.cpp LIBS wt::security LABELS "unit;security")
     target_compile_definitions(wt_security_tests PRIVATE WT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
