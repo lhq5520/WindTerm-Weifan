@@ -113,6 +113,8 @@ core::Json Settings::toJson() const {
     core::Json& w = json["window"];
     w["theme"] = enumToString(kUiThemes, window.theme);
     w["opacity"] = window.opacity;
+    w["toolBar"] = window.toolBar;
+    w["sessionPanel"] = window.sessionPanel;
     w["quickBar"] = window.quickBar;
     core::Json commands = core::Json::array();
     for (const QuickCommand& command : window.quickCommands) {
@@ -280,6 +282,8 @@ Settings Settings::fromJson(const core::Json& json, std::vector<std::string>* wa
     const WindowSettings defaults;
     s.window.theme = enumFromJson(kUiThemes, w["theme"], UiTheme::System, "window.theme", warnings);
     s.window.opacity = static_cast<int>(std::clamp<std::int64_t>(w["opacity"].toInt(100), 20, 100));
+    s.window.toolBar = w["toolBar"].toBool(defaults.toolBar);
+    s.window.sessionPanel = w["sessionPanel"].toBool(defaults.sessionPanel);
     s.window.quickBar = w["quickBar"].toBool(defaults.quickBar);
     for (const core::Json& q : w["quickCommands"].items()) {
         QuickCommand command{q["name"].toString(), q["text"].toString(), q["enter"].toBool(true)};

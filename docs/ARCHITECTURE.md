@@ -28,7 +28,8 @@ legacy `src/` tree as reference material.
            │  ssh/ForwardingDialog  live port forwards of a connection               │
            │  TmuxClient       tmux windows/panes as tabs/splits (control mode)      │
            │  TransferBar      X/Y/ZMODEM in a session   LocalFilesPanel, MonitorPanel│
-           │  CommandPalette, CommandSender, QuickBar, LockScreen, OutlinePanel      │
+           │  CommandPalette, CommandSender, QuickBar, LockScreen, OutlinePanel,     │
+           │  SessionPanel (side bar), Icons (drawn at any size)                     │
            │  Triggers         compiled trigger rules, TriggerRunner per session     │
            │  credentials/     Secret Service (QtDBus), system store / vault switch  │
            │  Translations     .qm loading, translated action titles                 │

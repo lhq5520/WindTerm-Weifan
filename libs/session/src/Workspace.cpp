@@ -109,6 +109,7 @@ core::Json WorkspaceState::toJson() const {
     for (const WindowState& window : windows) {
         core::Json w;
         w["geometry"] = window.geometry;
+        w["panels"] = window.panels;
         w["currentTab"] = window.currentTab;
         core::Json tabs = core::Json::array();
         for (const TabState& tab : window.tabs) {
@@ -136,6 +137,7 @@ std::optional<WorkspaceState> WorkspaceState::fromJson(const core::Json& json, s
     for (const auto& w : json["windows"].items()) {
         WindowState window;
         window.geometry = w["geometry"].toString();
+        window.panels = w["panels"].toString();
         for (const auto& t : w["tabs"].items()) {
             TabState tab;
             if (!nodeFromJson(t["layout"], 0, tab.root, problem)) {

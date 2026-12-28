@@ -27,6 +27,8 @@ class LockScreen;
 class QLabel;
 class QMenu;
 class QuickBar;
+class QToolBar;
+class SessionPanel;
 class SftpPanel;
 class QTabWidget;
 class TerminalPane;
@@ -135,6 +137,9 @@ public:
     CommandPalette* palette() const { return m_palette; }
     CommandSender* commandSender() const { return m_sender; }
     QuickBar* quickBar() const { return m_quickBar; }
+    QToolBar* toolBar() const { return m_toolBar; }
+    SessionPanel* sessionPanel() const { return m_sessionPanel; }
+    QMenu* createPopupMenu() override;
     LockScreen* lockScreenWidget() const;
     bool canLockScreen() const;
     void fillTabMenu(QMenu* menu, int index);
@@ -173,6 +178,9 @@ private:
     void restoreNode(TerminalTab* tab, const wt::session::LayoutNode& node, TerminalPane* anchor);
     void updateSettings(const std::function<void(wt::session::Settings&)>& change);
     void applyWindowSettings();
+    void createToolBar();
+    void createSessionPanel();
+    void updateToolTips();
     void showPalette(QList<CommandPalette::Entry> entries, const QString& placeholder);
     void sendToTarget(const QByteArray& bytes, CommandSender::Target target);
     // Keeps a checkable action in step with a dock the user can close.
@@ -213,6 +221,9 @@ private:
     QString m_followed; // the directory shown last, so that browsing elsewhere is not undone
     CommandSender* m_sender = nullptr;
     QuickBar* m_quickBar = nullptr;
+    QToolBar* m_toolBar = nullptr;
+    QDockWidget* m_sessionDock = nullptr;
+    SessionPanel* m_sessionPanel = nullptr;
     QPointer<LockScreen> m_lockScreen;
     QList<QPointer<QAction>> m_disabledByLock;
     QTimer m_idleTimer;

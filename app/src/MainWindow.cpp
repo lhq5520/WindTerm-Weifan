@@ -7,6 +7,7 @@
 #include "QuickBar.h"
 #include "SerialBackend.h"
 #include "SessionDialogs.h"
+#include "SessionPanel.h"
 #include "SettingsDialog.h"
 #include "TelnetBackend.h"
 #include "TerminalPane.h"
@@ -33,10 +34,13 @@
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QScreen>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyle>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QToolBar>
 #include <QUrl>
 
 using wt::session::Action;
@@ -75,7 +79,7 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
     m_tabs->setTabsClosable(true);
     m_tabs->setMovable(true);
     m_tabs->setUsesScrollButtons(true);
-    m_tabs->tabBar()->setAutoHide(true);
+    m_tabs->tabBar()->setAutoHide(false);
     m_tabs->tabBar()->setElideMode(Qt::ElideRight);
     setCentralWidget(m_tabs);
     statusBar(); // created up front so permanent indicators show at once
@@ -103,6 +107,7 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
 
     createActions();
     createMenus();
+    createToolBar();
     applyKeymap();
 
     applyWindowSettings();
@@ -129,7 +134,19 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
     m_firstPane = createPane();
     addTab(m_firstPane);
     if (TerminalWidget* view = m_firstPane->terminal()) {
-        resize(view->sizeForGrid(m_options.session.rows, m_options.session.columns));
+        // The terminal gets the wanted size; the bars and the side bar come on top of it.
+        QSize size = view->sizeForGrid(m_options.session.rows, m_options.session.columns);
+        size.rheight() += m_tabs->tabBar()->sizeHint().height() + statusBar()->sizeHint().height();
+        if (m_toolBar && !m_toolBar->isHidden()) {
+            size.rheight() += m_toolBar->sizeHint().height();
+        }
+        if (m_sessionDock && !m_sessionDock->isHidden()) {
+            size.rwidth() += m_sessionDock->sizeHint().width() + style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent);
+        }
+        if (const QScreen* on = screen()) {
+            size = size.boundedTo(on->availableGeometry().size());
+        }
+        resize(size);
     }
 }
 
@@ -163,6 +180,7 @@ int MainWindow::tabCount() const {
 wt::session::WindowState MainWindow::captureState() const {
     wt::session::WindowState state;
     state.geometry = saveGeometry().toBase64().toStdString();
+    state.panels = saveState().toBase64().toStdString();
     for (int i = 0; i < m_tabs->count(); ++i) {
         if (TerminalTab* tab = tabAt(i); tab && !TmuxClient::of(tab->activePane())) {
             wt::session::TabState tabState;
@@ -183,6 +201,10 @@ bool MainWindow::restoreState(const wt::session::WindowState& state) {
     }
     if (!state.geometry.empty()) {
         restoreGeometry(QByteArray::fromBase64(QByteArray::fromStdString(state.geometry)));
+    }
+    if (!state.panels.empty() &&
+        QMainWindow::restoreState(QByteArray::fromBase64(QByteArray::fromStdString(state.panels)))) {
+        applyWindowSettings(); // the settings say which of them are shown
     }
     for (std::size_t i = 0; i < state.tabs.size(); ++i) {
         TerminalPane* anchor = i == 0 ? m_firstPane : createPane();
@@ -750,7 +772,7 @@ void MainWindow::createActions() {
          {Action::ToggleSessionLog, Action::BroadcastToTab, Action::BroadcastToAll, Action::CommandSender,
           Action::QuickBar, Action::RecordMacro, Action::FocusMode, Action::FullScreen, Action::ToggleTimestamps,
           Action::LocalMode, Action::FreeType, Action::LocalFiles, Action::RemoteMonitor,
-          Action::CommandOutline}) {
+          Action::CommandOutline, Action::SessionPanel, Action::ToolBar}) {
         action(checkable)->setCheckable(true);
     }
 }
@@ -867,6 +889,12 @@ void MainWindow::triggerAction(Action id) {
     case Action::QuickBar:
         updateSettings([&](wt::session::Settings& s) { s.window.quickBar = action(id)->isChecked(); });
         break;
+    case Action::SessionPanel:
+        updateSettings([&](wt::session::Settings& s) { s.window.sessionPanel = action(id)->isChecked(); });
+        break;
+    case Action::ToolBar:
+        updateSettings([&](wt::session::Settings& s) { s.window.toolBar = action(id)->isChecked(); });
+        break;
     case Action::PasteDialog: pasteInto(pane, QApplication::clipboard()->text(), true); break;
     case Action::SearchOnline: searchOnline(); break;
     case Action::RecordMacro: setMacroRecording(action(id)->isChecked()); break;
@@ -963,6 +991,8 @@ void MainWindow::createMenus() {
     view->addAction(action(Action::CloseOtherTabs));
     view->addAction(action(Action::CloseTabsToRight));
     view->addSeparator();
+    view->addAction(action(Action::SessionPanel));
+    view->addAction(action(Action::ToolBar));
     view->addAction(action(Action::QuickBar));
     view->addAction(action(Action::CommandSender));
     view->addAction(action(Action::ToggleTimestamps));
@@ -1032,6 +1062,7 @@ void MainWindow::applyKeymap() {
         }
         action(info.action)->setShortcuts(shortcuts);
     }
+    updateToolTips();
 }
 
 void MainWindow::applySettings() {

@@ -11,6 +11,7 @@
 #include "PasteDialog.h"
 #include "QuickBar.h"
 #include "RecordingBackend.h"
+#include "SessionPanel.h"
 #include "SettingsDialog.h"
 #include "TerminalPane.h"
 #include "TerminalTab.h"
@@ -23,7 +24,9 @@
 #include <QContextMenuEvent>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDockWidget>
 #include <QFileInfo>
+#include <QImage>
 #include <QTemporaryDir>
 #include <QInputDialog>
 #include <QLineEdit>
@@ -37,6 +40,7 @@
 #include <QScrollBar>
 #include <QTreeWidget>
 #include <QTest>
+#include <QToolBar>
 #include <QUrl>
 
 using wt::session::Action;
@@ -147,6 +151,109 @@ private Q_SLOTS:
         sender->editor()->setPlainText(QStringLiteral("x"));
         sender->send();
         QTRY_COMPARE(f.backend->written, QByteArray("x\rx\r"));
+    }
+
+    void sideBarAndToolBarAreShownFirst() {
+        Fixture f;
+        SessionPanel* panel = f.window.sessionPanel();
+        QVERIFY(panel && panel->isVisible());
+        QVERIFY(f.window.toolBar()->isVisible());
+        QVERIFY(f.window.tabs()->tabBar()->isVisible());
+        QVERIFY(f.view().hasFocus() || f.window.focusWidget() == &f.view()); // typing goes to the terminal
+        for (const QAction* item : f.window.toolBar()->actions()) {
+            if (!item->isSeparator() && !item->text().isEmpty()) {
+                const QImage image = item->icon().pixmap(20, 20).toImage();
+                bool drawn = false;
+                for (int y = 0; y < image.height(); ++y) {
+                    for (int x = 0; x < image.width(); ++x) {
+                        drawn = drawn || image.pixelColor(x, y).alpha() > 128;
+                    }
+                }
+                QVERIFY2(drawn, qPrintable(item->text()));
+                QVERIFY(!item->toolTip().isEmpty());
+            }
+        }
+        // Hiding them is a setting.
+        f.window.action(Action::ToolBar)->trigger();
+        QVERIFY(!f.window.toolBar()->isVisible());
+        QVERIFY(!f.context->settings().window.toolBar);
+        f.window.action(Action::ToolBar)->trigger();
+        QVERIFY(f.window.toolBar()->isVisible());
+        auto* dock = qobject_cast<QDockWidget*>(panel->parentWidget());
+        QVERIFY(dock);
+        dock->close(); // its own button
+        QVERIFY(!f.context->settings().window.sessionPanel);
+        QVERIFY(!f.window.action(Action::SessionPanel)->isChecked());
+        f.window.action(Action::SessionPanel)->trigger();
+        QVERIFY(panel->isVisible());
+        // Focus mode hides them for now only.
+        f.window.action(Action::FocusMode)->trigger();
+        QVERIFY(!panel->isVisible() && !f.window.toolBar()->isVisible());
+        QVERIFY(f.context->settings().window.sessionPanel);
+        f.window.action(Action::FocusMode)->trigger();
+        QVERIFY(panel->isVisible() && f.window.toolBar()->isVisible());
+    }
+
+    void sideBarKeepsItsWidth() {
+        Fixture f;
+        auto* dock = qobject_cast<QDockWidget*>(f.window.sessionPanel()->parentWidget());
+        const int before = dock->width();
+        f.window.resizeDocks({dock}, {before + 60}, Qt::Horizontal);
+        QTRY_COMPARE(dock->width(), before + 60);
+        const wt::session::WindowState state = f.window.captureState();
+        MainWindow::Options options;
+        options.session.program = QStringLiteral("/bin/sh");
+        MainWindow next(options, f.context.get());
+        QVERIFY(next.restoreState(state));
+        next.show();
+        QTRY_COMPARE(next.sessionPanel()->parentWidget()->width(), before + 60);
+        QVERIFY(next.toolBar()->isVisible());
+    }
+
+    void sideBarListsFiltersAndOpensSessions() {
+        Fixture f;
+        SessionPanel* panel = f.window.sessionPanel();
+        QCOMPARE(panel->tree()->topLevelItemCount(), 1); // the local shell
+        wt::session::SessionProfile profile;
+        profile.kind = wt::session::SessionKind::Ssh;
+        profile.ssh.host = "db.example.test";
+        profile.ssh.username = "root";
+        profile.name = "database";
+        profile.group = "Work/Lab";
+        f.context->sessions().upsert(profile);
+        profile.kind = wt::session::SessionKind::Local;
+        profile.name = "my shell";
+        profile.group.clear();
+        profile.local.program = "/bin/sh";
+        f.context->sessions().upsert(profile);
+        f.context->saveSessions();
+        QCOMPARE(panel->tree()->topLevelItemCount(), 3);
+        QTreeWidgetItem* work = panel->tree()->topLevelItem(1);
+        QCOMPARE(work->text(0), QStringLiteral("Work"));
+        QTreeWidgetItem* lab = work->child(0);
+        QVERIFY(work->isExpanded() && lab->isExpanded());
+        QCOMPARE(lab->child(0)->text(0), QStringLiteral("database"));
+
+        // By address, too; closed folders stay closed when the list changes.
+        panel->filter()->setText(QStringLiteral("db.example"));
+        QVERIFY(!lab->child(0)->isHidden());
+        QVERIFY(panel->tree()->topLevelItem(0)->isHidden() && panel->tree()->topLevelItem(2)->isHidden());
+        panel->filter()->setText(QStringLiteral("work"));
+        QVERIFY(!lab->child(0)->isHidden());
+        panel->filter()->clear();
+        QVERIFY(!panel->tree()->topLevelItem(2)->isHidden());
+        work->setExpanded(false);
+        f.context->saveSessions();
+        QVERIFY(!panel->tree()->topLevelItem(1)->isExpanded());
+
+        QSignalSpy opened(panel, &SessionPanel::openRequested);
+        const int tabs = f.window.tabCount();
+        panel->tree()->setCurrentItem(panel->tree()->topLevelItem(2));
+        QTest::keyClick(panel->tree(), Qt::Key_Return);
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(f.window.tabCount(), tabs + 1);
+        QVERIFY(f.window.activePane()->profile());
+        QCOMPARE(f.window.activePane()->profile()->name, std::string("my shell"));
     }
 
     void localFilesPanelFollowsAndInserts() {

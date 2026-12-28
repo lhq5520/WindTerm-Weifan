@@ -76,6 +76,8 @@ QList<QPointer<QTranslator>>& installed() {
     QT_TRANSLATE_NOOP("Action", "Fold/Unfold Output"),
     QT_TRANSLATE_NOOP("Action", "Fold All Output"),
     QT_TRANSLATE_NOOP("Action", "Unfold All Output"),
+    QT_TRANSLATE_NOOP("Action", "Session Side Bar"),
+    QT_TRANSLATE_NOOP("Action", "Tool Bar"),
     QT_TRANSLATE_NOOP("Action", "Network Tools..."),
 };
 

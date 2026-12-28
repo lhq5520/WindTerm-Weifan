@@ -68,6 +68,8 @@ const std::vector<ActionInfo>& allActions() {
         {Action::ToggleFold, "toggle-fold", "Fold/Unfold Output"},
         {Action::FoldAll, "fold-all", "Fold All Output"},
         {Action::UnfoldAll, "unfold-all", "Unfold All Output"},
+        {Action::SessionPanel, "session-panel", "Session Side Bar"},
+        {Action::ToolBar, "tool-bar", "Tool Bar"},
     };
     return actions;
 }
@@ -141,6 +143,7 @@ Keymap Keymap::defaults(KeymapFlavor flavor) {
         bind(Action::PreviousCommand, {"Ctrl+Shift+Up"});
         bind(Action::NextCommand, {"Ctrl+Shift+Down"});
         bind(Action::ToggleFold, {"Ctrl+Shift+U"});
+        bind(Action::SessionPanel, {"Ctrl+Shift+S"});
     } else {
         // Control+Shift chords leave plain Control keys to the terminal application.
         bind(Action::NewTab, {"Ctrl+Shift+T"});
@@ -179,6 +182,7 @@ Keymap Keymap::defaults(KeymapFlavor flavor) {
         bind(Action::PreviousCommand, {"Ctrl+Shift+Up"});
         bind(Action::NextCommand, {"Ctrl+Shift+Down"});
         bind(Action::ToggleFold, {"Ctrl+Shift+H"});
+        bind(Action::SessionPanel, {"Ctrl+Shift+S"});
     }
     return map;
 }

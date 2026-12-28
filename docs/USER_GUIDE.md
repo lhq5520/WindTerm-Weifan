@@ -18,6 +18,18 @@ Configuration lives in `~/.config/WindTerm-Weifan` (Linux), `~/Library/Preferenc
 (macOS) or `%LOCALAPPDATA%\WindTerm-Weifan` (Windows): `settings.json`, `sessions.json` and, once
 used, `vault.json`. Problems in these files are reported on startup and replaced by defaults.
 
+## The window
+
+At the left is the session side bar: a local shell and the saved sessions in their folders. A double
+click or Return opens one; the field above filters by name, folder and address, and Return there
+opens the first match. The context menu creates (in the folder that was clicked), edits, duplicates
+and deletes sessions. The tool bar at the top has the most used commands; the arrow next to *New SSH
+Session* lists the other kinds.
+
+*View ▸ Session Side Bar* and *View ▸ Tool Bar* (also in the context menu of the bars) hide them, and
+the choice is remembered. Focus mode hides everything but the terminal for a while. The sizes of the
+side panels are restored with the window.
+
 ## Tabs and split panes
 
 Every tab holds one or more terminals arranged in splits. A local pane closes when its program
@@ -40,6 +52,7 @@ Default shortcuts (change them in *Settings ▸ Keyboard*; on macOS "⌘" is Com
 | Clear scrollback | Ctrl+Shift+K | ⌘K |
 | Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0 (or Ctrl+wheel) | ⌘= / ⌘- / ⌘0 |
 | New SSH session | Ctrl+Shift+N | ⌘⇧N |
+| Session side bar | Ctrl+Shift+S | ⌘⇧S |
 | Session manager | Ctrl+Shift+M | ⌘⇧O |
 | Settings | Ctrl+, | ⌘, |
 | SFTP file browser | Ctrl+Shift+B | ⌘⇧B |
@@ -350,6 +363,7 @@ language) after a restart. `WT_LANGUAGE=zh_CN` (or `en`) overrides it for one ru
 | `security.credentialStore` | `vault` | `vault` or `system` |
 | `security.vaultLockMinutes` | 30 | lock the vault after this many idle minutes (0 = never) |
 | `window.theme` / `opacity` | `system` / 100 | `system`, `light` or `dark`; percent |
+| `window.toolBar` / `sessionPanel` | true / true | the tool bar and the session side bar |
 | `window.quickBar` / `quickCommands` | false / [] | buttons with `name`, `text` and `enter` |
 | `window.rightClick` / `confirmMultilinePaste` | `menu` / true | mouse and paste behaviour |
 | `window.timestamps`, `matchBrackets`, `highlightSyntax`, `freeType` | false, true, false, false | see *Working in the terminal* |

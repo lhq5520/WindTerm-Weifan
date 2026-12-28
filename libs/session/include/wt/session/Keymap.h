@@ -73,6 +73,8 @@ enum class Action {
     ToggleFold,
     FoldAll,
     UnfoldAll,
+    SessionPanel,
+    ToolBar,
     Count_ // number of actions; not an action
 };
 

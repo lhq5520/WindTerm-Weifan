@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "CommandPalette.h"
 #include "CommandSender.h"
+#include "Icons.h"
 #include "LocalFilesPanel.h"
 #include "LockScreen.h"
 #include "MainWindow.h"
@@ -12,6 +13,7 @@
 #include "NetworkToolsDialog.h"
 #include "PasteDialog.h"
 #include "QuickBar.h"
+#include "SessionPanel.h"
 #include "TerminalPane.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
@@ -53,6 +55,8 @@
 #include <QStyleHints>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QToolBar>
+#include <QToolButton>
 #include <QUrl>
 
 using wt::session::Action;
@@ -146,6 +150,13 @@ void MainWindow::applyWindowSettings() {
     if (const qreal opacity = window.opacity / 100.0; qAbs(windowOpacity() - opacity) > 0.004) {
         setWindowOpacity(opacity);
     }
+    m_toolBar->setVisible(window.toolBar && !m_focusMode);
+    if (window.sessionPanel && !m_sessionPanel) {
+        createSessionPanel();
+    }
+    if (m_sessionDock) {
+        m_sessionDock->setVisible(window.sessionPanel && !m_focusMode);
+    }
     if (window.quickBar && !m_quickBar) {
         m_quickBar = new QuickBar(this);
         addToolBar(Qt::BottomToolBarArea, m_quickBar);
@@ -158,7 +169,9 @@ void MainWindow::applyWindowSettings() {
         m_quickBar->setCommands(window.quickCommands);
         m_quickBar->setVisible(window.quickBar && !m_focusMode);
     }
-    const std::pair<Action, bool> toggles[] = {{Action::QuickBar, window.quickBar},
+    const std::pair<Action, bool> toggles[] = {{Action::SessionPanel, window.sessionPanel},
+                                               {Action::ToolBar, window.toolBar},
+                                               {Action::QuickBar, window.quickBar},
                                                {Action::ToggleTimestamps, window.timestamps},
                                                {Action::FreeType, window.freeType}};
     for (const auto& [id, on] : toggles) {
@@ -170,6 +183,94 @@ void MainWindow::applyWindowSettings() {
     } else {
         m_idleTimer.stop();
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tool bar and session side bar
+
+void MainWindow::createToolBar() {
+    using Icons::Glyph;
+    m_toolBar = new QToolBar(tr("Tool Bar"), this);
+    m_toolBar->setObjectName(QStringLiteral("ToolBar"));
+    m_toolBar->setMovable(false);
+    m_toolBar->setIconSize(QSize(20, 20));
+    m_toolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    addToolBar(Qt::TopToolBarArea, m_toolBar);
+    const auto add = [this](Action id, Glyph glyph) {
+        QAction* item = action(id);
+        item->setIcon(Icons::icon(glyph));
+        item->setIconVisibleInMenu(false);
+        m_toolBar->addAction(item);
+    };
+    add(Action::SessionPanel, Glyph::Sidebar);
+    m_toolBar->addSeparator();
+    add(Action::NewTab, Glyph::NewTab);
+    add(Action::NewSshSession, Glyph::NewSession);
+    if (auto* button = qobject_cast<QToolButton*>(m_toolBar->widgetForAction(action(Action::NewSshSession)))) {
+        auto* kinds = new QMenu(button);
+        for (const Action id : {Action::NewSshSession, Action::NewTelnetSession, Action::NewTcpSession,
+                                Action::NewSerialSession, Action::ImportSessions, Action::SessionManager}) {
+            kinds->addAction(action(id));
+        }
+        button->setMenu(kinds);
+        button->setPopupMode(QToolButton::MenuButtonPopup);
+    }
+    add(Action::Reconnect, Glyph::Reconnect);
+    m_toolBar->addSeparator();
+    add(Action::SplitRight, Glyph::SplitRight);
+    add(Action::SplitDown, Glyph::SplitDown);
+    add(Action::Find, Glyph::Find);
+    m_toolBar->addSeparator();
+    add(Action::LocalFiles, Glyph::LocalFiles);
+    add(Action::ToggleFileBrowser, Glyph::RemoteFiles);
+    add(Action::RemoteMonitor, Glyph::Monitor);
+    add(Action::CommandSender, Glyph::Send);
+    auto* space = new QWidget(m_toolBar);
+    space->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    m_toolBar->addWidget(space);
+    add(Action::CommandPalette, Glyph::Palette);
+    add(Action::Settings, Glyph::Settings);
+}
+
+void MainWindow::updateToolTips() {
+    for (QAction* item : m_toolBar->actions()) {
+        if (!item->text().isEmpty()) {
+            QString text = item->text();
+            text.remove(QStringLiteral("..."));
+            const QString keys = item->shortcut().toString(QKeySequence::NativeText);
+            item->setToolTip(keys.isEmpty() ? text : QStringLiteral("%1 (%2)").arg(text, keys));
+        }
+    }
+}
+
+void MainWindow::createSessionPanel() {
+    m_sessionDock = new QDockWidget(tr("Sessions"), this);
+    m_sessionDock->setObjectName(QStringLiteral("SessionDock"));
+    m_sessionPanel = new SessionPanel(m_context, m_sessionDock);
+    m_sessionDock->setWidget(m_sessionPanel);
+    addDockWidget(Qt::LeftDockWidgetArea, m_sessionDock);
+    connect(m_sessionDock, &QDockWidget::visibilityChanged, this, [this] {
+        // Closed with its own button: remember it like the menu entry does.
+        if (m_sessionDock->isHidden() && !m_closing && !m_focusMode && m_context->settings().window.sessionPanel) {
+            updateSettings([](wt::session::Settings& s) { s.window.sessionPanel = false; });
+        }
+    });
+    connect(m_sessionPanel, &SessionPanel::openRequested, this, &MainWindow::openProfile);
+    connect(m_sessionPanel, &SessionPanel::localShellRequested, this, &MainWindow::newTab);
+    connect(m_sessionPanel, &SessionPanel::createRequested, this, &MainWindow::newSession);
+    connect(m_sessionPanel, &SessionPanel::importRequested, this, &MainWindow::importSessions);
+    connect(m_sessionPanel, &SessionPanel::failed, this, &MainWindow::reportError);
+}
+
+QMenu* MainWindow::createPopupMenu() {
+    // The own actions rather than Qt's: they are saved with the settings.
+    auto* menu = new QMenu(this);
+    for (const Action id : {Action::SessionPanel, Action::ToolBar, Action::QuickBar, Action::CommandSender,
+                            Action::LocalFiles, Action::ToggleFileBrowser, Action::RemoteMonitor,
+                            Action::CommandOutline}) {
+        menu->addAction(action(id));
+    }
+    return menu;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -532,7 +633,7 @@ void MainWindow::setFocusMode(bool enabled) {
     m_focusMode = enabled;
     if (enabled) {
         m_hiddenForFocus.clear();
-        QList<QWidget*> chrome{statusBar(), m_quickBar, m_senderDock};
+        QList<QWidget*> chrome{statusBar(), m_toolBar, m_quickBar, m_senderDock};
         if (!menuBar()->isNativeMenuBar()) {
             chrome << menuBar();
         }
@@ -555,7 +656,7 @@ void MainWindow::setFocusMode(bool enabled) {
             }
         }
         m_hiddenForFocus.clear();
-        m_tabs->tabBar()->setVisible(m_tabs->count() > 1);
+        m_tabs->tabBar()->show();
         applyWindowSettings();
     }
     const QSignalBlocker blocker(action(Action::FocusMode));

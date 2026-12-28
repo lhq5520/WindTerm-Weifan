@@ -258,6 +258,7 @@ WT_TEST(workspace_state_round_trip_and_validation) {
     WorkspaceState state;
     WindowState window;
     window.geometry = "AdnQywADAAA=";
+    window.panels = "AAAA/wAAAAD9";
     TabState split;
     split.root.split = true;
     split.root.vertical = false;

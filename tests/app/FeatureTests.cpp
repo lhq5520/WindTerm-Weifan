@@ -243,6 +243,7 @@ private Q_SLOTS:
         auto w = window(makeContext(), QStringLiteral("stty -icanon -echo; printf '\\033[>11uREADY\\n'; printf 'got:'; "
                                                       "head -c 44 | cat -v; echo; exec sleep 30"));
         QVERIFY(w);
+        w->resize(1200, 600); // the answers stay on one line
         TerminalPane* pane = w->activePane();
         TerminalWidget* view = pane->terminal();
         view->setFocus();

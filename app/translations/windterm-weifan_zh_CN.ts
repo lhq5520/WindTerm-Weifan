@@ -244,6 +244,14 @@
         <translation>展开全部输出</translation>
     </message>
     <message>
+        <source>Session Side Bar</source>
+        <translation>会话侧边栏</translation>
+    </message>
+    <message>
+        <source>Tool Bar</source>
+        <translation>工具栏</translation>
+    </message>
+    <message>
         <source>Network Tools...</source>
         <translation>网络工具…</translation>
     </message>
@@ -813,6 +821,14 @@
     <message>
         <source>Purple</source>
         <translation>紫色</translation>
+    </message>
+    <message>
+        <source>Tool Bar</source>
+        <translation>工具栏</translation>
+    </message>
+    <message>
+        <source>Sessions</source>
+        <translation>会话</translation>
     </message>
     <message>
         <source>Open: %1</source>
@@ -2017,6 +2033,89 @@ Do you want to continue connecting?</source>
     <message>
         <source>Delete the session &quot;%1&quot;?</source>
         <translation>删除会话“%1”？</translation>
+    </message>
+</context>
+<context>
+    <name>SessionPanel</name>
+    <message>
+        <source>Filter sessions</source>
+        <translation>筛选会话</translation>
+    </message>
+    <message>
+        <source>No saved sessions yet.</source>
+        <translation>还没有保存的会话。</translation>
+    </message>
+    <message>
+        <source>New SSH session</source>
+        <translation>新建 SSH 会话</translation>
+    </message>
+    <message>
+        <source>Import sessions</source>
+        <translation>导入会话</translation>
+    </message>
+    <message>
+        <source>Local Shell</source>
+        <translation>本地终端</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>Edit...</source>
+        <translation>编辑…</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>Copy Address</source>
+        <translation>复制地址</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>New SSH...</source>
+        <translation>新建 SSH…</translation>
+    </message>
+    <message>
+        <source>New Telnet...</source>
+        <translation>新建 Telnet…</translation>
+    </message>
+    <message>
+        <source>New Serial...</source>
+        <translation>新建串口…</translation>
+    </message>
+    <message>
+        <source>New Local...</source>
+        <translation>新建本地…</translation>
+    </message>
+    <message>
+        <source>Mosh / RDP / VNC...</source>
+        <translation>Mosh / RDP / VNC…</translation>
+    </message>
+    <message>
+        <source>Import...</source>
+        <translation>导入…</translation>
+    </message>
+    <message>
+        <source>Could not save sessions: %1</source>
+        <translation>无法保存会话：%1</translation>
+    </message>
+    <message>
+        <source>Edit Session</source>
+        <translation>编辑会话</translation>
+    </message>
+    <message>
+        <source>Sessions</source>
+        <translation>会话</translation>
+    </message>
+    <message>
+        <source>Delete the session &quot;%1&quot;?</source>
+        <translation>要删除会话“%1”吗？</translation>
     </message>
 </context>
 <context>

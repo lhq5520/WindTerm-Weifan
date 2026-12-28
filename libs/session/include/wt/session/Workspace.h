@@ -45,6 +45,7 @@ struct TabState {
 
 struct WindowState {
     std::string geometry; // QWidget::saveGeometry(), base64
+    std::string panels;   // QMainWindow::saveState(), base64: sizes and places of the side panels
     std::vector<TabState> tabs;
     int currentTab = 0;
 

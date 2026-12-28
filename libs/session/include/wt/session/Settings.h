@@ -101,6 +101,8 @@ enum class RightClick { Menu, Paste };
 struct WindowSettings {
     UiTheme theme = UiTheme::System;
     int opacity = 100; // percent
+    bool toolBar = true;
+    bool sessionPanel = true; // the saved sessions at the left
     bool quickBar = false;
     std::vector<QuickCommand> quickCommands;
     RightClick rightClick = RightClick::Menu;

@@ -16,6 +16,8 @@ add_library(wt_app STATIC
     src/ExternalLauncher.h
     src/ForwardEditDialog.cpp
     src/ForwardEditDialog.h
+    src/Icons.cpp
+    src/Icons.h
     src/ImportDialog.cpp
     src/ImportDialog.h
     src/LocalFilesPanel.cpp
@@ -43,6 +45,8 @@ add_library(wt_app STATIC
     src/SerialBackend.h
     src/SessionDialogs.cpp
     src/SessionDialogs.h
+    src/SessionPanel.cpp
+    src/SessionPanel.h
     src/SettingsDialog.cpp
     src/SettingsDialog.h
     src/SessionBackend.h

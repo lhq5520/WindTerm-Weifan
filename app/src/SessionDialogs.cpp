@@ -3,6 +3,7 @@
 #include "AppContext.h"
 #include "ImportDialog.h"
 #include "ForwardEditDialog.h"
+#include "SessionPanel.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -802,34 +803,7 @@ void SessionManagerDialog::reload() {
     if (!m_context) {
         return;
     }
-    QHash<QString, QTreeWidgetItem*> folders;
-    auto folderItem = [&](const QString& path) -> QTreeWidgetItem* {
-        if (path.isEmpty()) {
-            return m_tree->invisibleRootItem();
-        }
-        QTreeWidgetItem* parent = m_tree->invisibleRootItem();
-        QString prefix;
-        for (const QString& part : path.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
-            prefix += QLatin1Char('/') + part;
-            if (!folders.contains(prefix)) {
-                auto* item = new QTreeWidgetItem(parent, {part});
-                item->setFirstColumnSpanned(true);
-                QFont font = item->font(0);
-                font.setBold(true);
-                item->setFont(0, font);
-                item->setExpanded(true);
-                folders.insert(prefix, item);
-            }
-            parent = folders.value(prefix);
-        }
-        return parent;
-    };
-    for (const auto& profile : m_context->sessions().profiles()) {
-        auto* item = new QTreeWidgetItem(folderItem(QString::fromStdString(profile.group)),
-                                         {QString::fromStdString(profile.name), QString::fromStdString(profile.target())});
-        item->setData(0, Qt::UserRole, QString::fromStdString(profile.id));
-        item->setToolTip(0, QString::fromStdString(profile.notes));
-    }
+    SessionPanel::fill(m_tree, m_context->sessions());
     m_tree->expandAll();
     selectId(selected);
 }
