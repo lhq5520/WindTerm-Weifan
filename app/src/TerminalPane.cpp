@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QPainter>
 #include <QStandardPaths>
 #include <QVBoxLayout>
 
@@ -28,7 +29,10 @@ TerminalPane::TerminalPane(AppContext* context, QWidget* parent)
     m_searchBar->hide();
     layout->addWidget(m_searchBar);
     layout->addWidget(m_transferBar);
-    layout->addWidget(m_terminal, 1);
+    auto* padding = new QVBoxLayout;
+    padding->setContentsMargins(kPaddingLeft, kPaddingTop, 0, 0);
+    padding->addWidget(m_terminal);
+    layout->addLayout(padding, 1);
     setFocusProxy(m_terminal);
 
     connect(m_searchBar, &SearchBar::closed, m_terminal, [this] { m_terminal->setFocus(); });
@@ -39,6 +43,11 @@ TerminalPane::TerminalPane(AppContext* context, QWidget* parent)
             [this](bool forward) { forward ? findNext() : findPrevious(); });
     wireSession();
     applySettings();
+}
+
+void TerminalPane::paintEvent(QPaintEvent*) {
+    QPainter painter(this);
+    painter.fillRect(rect(), QColor::fromRgb(m_terminal->appearance().theme.palette.background));
 }
 
 TerminalPane::~TerminalPane() {
@@ -227,6 +236,7 @@ void TerminalPane::applySettings() {
     const auto& settings = m_context->settings();
     const QString themeOverride = m_profile ? QString::fromStdString(m_profile->theme) : QString();
     m_terminal->setAppearance(TerminalAppearance::fromSettings(settings, themeOverride));
+    update(); // the padding
     m_terminal->setBehaviour(TerminalBehaviour::fromSettings(settings.window));
     m_session->terminal().setScrollbackLimit(static_cast<std::size_t>(settings.terminal.scrollbackLines));
     m_transferBar->setDownloadDirectory(downloadDirectory());

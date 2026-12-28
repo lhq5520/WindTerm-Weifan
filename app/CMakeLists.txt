@@ -8,6 +8,8 @@ add_library(wt_app STATIC
     src/AppContext.h
     src/credentials/SystemCredentials.cpp
     src/credentials/SystemCredentials.h
+    src/Chrome.cpp
+    src/Chrome.h
     src/CommandPalette.cpp
     src/CommandPalette.h
     src/CommandSender.cpp
@@ -26,6 +28,7 @@ add_library(wt_app STATIC
     src/LockScreen.h
     src/MainWindow.cpp
     src/MainWindow.h
+    src/MainWindowLayout.cpp
     src/MainWindowTools.cpp
     src/MonitorPanel.cpp
     src/MonitorPanel.h
@@ -47,6 +50,10 @@ add_library(wt_app STATIC
     src/SessionDialogs.h
     src/SessionPanel.cpp
     src/SessionPanel.h
+    src/SideBar.cpp
+    src/SideBar.h
+    src/StartPage.cpp
+    src/StartPage.h
     src/SettingsDialog.cpp
     src/SettingsDialog.h
     src/SessionBackend.h

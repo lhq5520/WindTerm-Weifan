@@ -1,6 +1,7 @@
 #include "SftpPanel.h"
 
 #include "GuiInteraction.h"
+#include "Icons.h"
 #include "TextFileEditor.h"
 
 #include "wt/platform/Files.h"
@@ -30,6 +31,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+using Icons::Glyph;
 using wt::ssh::SftpEntry;
 
 namespace {
@@ -41,14 +43,6 @@ QString permissionString(std::uint32_t mode, bool directory, bool symlink) {
         text += (mode & (1u << bit)) ? QLatin1Char(letters[8 - bit]) : QLatin1Char('-');
     }
     return text;
-}
-
-QToolButton* toolButton(const QString& text, const QString& tip, QWidget* parent) {
-    auto* button = new QToolButton(parent);
-    button->setText(text);
-    button->setToolTip(tip);
-    button->setAutoRaise(true);
-    return button;
 }
 
 } // namespace
@@ -118,28 +112,35 @@ SftpPanel::SftpPanel(QWidget* parent)
       m_list(new QTreeWidget(this)),
       m_progress(new QProgressBar(this)),
       m_status(new QLabel(this)),
-      m_cancel(toolButton(QStringLiteral("✕"), tr("Cancel the transfer"), this)) {
+      m_cancel(Icons::button(Glyph::Close, tr("Cancel the transfer"), this)) {
     setAcceptDrops(true);
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(2, 2, 2, 2);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
     auto* bar = new QHBoxLayout;
-    QToolButton* up = toolButton(QStringLiteral("↑"), tr("Parent directory"), this);
-    QToolButton* refresh = toolButton(QStringLiteral("⟳"), tr("Refresh"), this);
-    QToolButton* home = toolButton(QStringLiteral("⌂"), tr("Home directory"), this);
-    QToolButton* mkdir = toolButton(tr("New"), tr("New folder"), this);
-    QToolButton* upload = toolButton(tr("Upload"), tr("Upload files"), this);
-    QToolButton* download = toolButton(tr("Download"), tr("Download the selection"), this);
-    QToolButton* remove = toolButton(tr("Delete"), tr("Delete the selection"), this);
-    for (QToolButton* button : {up, refresh, home, mkdir, upload, download, remove}) {
-        bar->addWidget(button);
-    }
-    m_follow = toolButton(tr("Follow"), tr("Show the directory the terminal is in"), this);
+    bar->setSpacing(1);
+    const auto button = [&](Glyph glyph, const QString& tip) {
+        QToolButton* tool = Icons::button(glyph, tip, this);
+        bar->addWidget(tool);
+        return tool;
+    };
+    QToolButton* up = button(Glyph::Up, tr("Parent directory"));
+    QToolButton* home = button(Glyph::Home, tr("Home directory"));
+    QToolButton* refresh = button(Glyph::Reconnect, tr("Refresh"));
+    QToolButton* mkdir = button(Glyph::NewFolder, tr("New folder"));
+    QToolButton* upload = button(Glyph::Upload, tr("Upload files"));
+    QToolButton* download = button(Glyph::Download, tr("Download the selection"));
+    QToolButton* remove = button(Glyph::Trash, tr("Delete the selection"));
+    bar->addStretch(1);
+    m_hidden = button(Glyph::Hidden, tr("Show hidden files"));
+    m_hidden->setObjectName(QStringLiteral("hiddenFiles"));
+    m_hidden->setCheckable(true);
+    connect(m_hidden, &QToolButton::toggled, this, &SftpPanel::filterHidden);
+    m_follow = button(Glyph::Follow, tr("Show the directory the terminal is in"));
     m_follow->setObjectName(QStringLiteral("followTerminal"));
     m_follow->setCheckable(true);
     m_follow->setChecked(true);
     connect(m_follow, &QToolButton::toggled, this, &SftpPanel::followChanged);
-    bar->addWidget(m_follow);
-    bar->addStretch(1);
     layout->addLayout(bar);
     m_pathEdit->setObjectName(QStringLiteral("remotePath"));
     layout->addWidget(m_pathEdit);
@@ -147,6 +148,8 @@ SftpPanel::SftpPanel(QWidget* parent)
     m_list->setHeaderLabels({tr("Name"), tr("Size"), tr("Modified"), tr("Permissions")});
     m_list->setRootIsDecorated(false);
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_list->header()->setStretchLastSection(false);
+    m_list->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_list->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_list, 1);
@@ -360,18 +363,43 @@ void SftpPanel::showEntries(const QString& path, const std::vector<SftpEntry>& e
     m_path = path;
     m_pathEdit->setText(path);
     m_list->clear();
+    const QIcon folderIcon = Icons::folder();
+    const QIcon fileIcon = Icons::icon(Glyph::Log);
     for (const SftpEntry& entry : entries) {
         auto* item = new QTreeWidgetItem(m_list);
         item->setText(0, QString::fromStdString(entry.name));
         item->setData(0, Qt::UserRole, entry.isDirectory);
-        item->setIcon(0, style()->standardIcon(entry.isDirectory ? QStyle::SP_DirIcon : QStyle::SP_FileIcon));
+        item->setIcon(0, entry.isDirectory ? folderIcon : fileIcon);
         item->setText(1, entry.isDirectory ? QString() : QLocale().formattedDataSize(static_cast<qint64>(entry.size)));
+        item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
         item->setData(1, Qt::UserRole, static_cast<qulonglong>(entry.size));
         item->setText(2, QDateTime::fromSecsSinceEpoch(entry.modified).toString(QStringLiteral("yyyy-MM-dd HH:mm")));
         item->setText(3, permissionString(entry.permissions, entry.isDirectory, entry.isSymlink));
     }
-    m_status->setText(tr("%n item(s)", nullptr, static_cast<int>(entries.size())));
+    filterHidden();
     Q_EMIT listed(path);
+}
+
+void SftpPanel::filterHidden() {
+    int shown = 0;
+    for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
+        QTreeWidgetItem* item = m_list->topLevelItem(i);
+        const bool hide = !m_hidden->isChecked() && item->text(0).startsWith(QLatin1Char('.'));
+        if (hide) {
+            item->setSelected(false); // nothing happens to files nobody sees
+        }
+        item->setHidden(hide);
+        shown += hide ? 0 : 1;
+    }
+    if (m_connected) {
+        m_status->setText(tr("%n item(s)", nullptr, shown));
+    }
+}
+
+void SftpPanel::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    m_list->setColumnHidden(2, width() < 340); // names matter more in a narrow panel
+    m_list->setColumnHidden(3, width() < 440);
 }
 
 QStringList SftpPanel::entryNames() const {

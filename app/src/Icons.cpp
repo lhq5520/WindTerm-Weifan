@@ -4,10 +4,12 @@
 
 #include <QGuiApplication>
 #include <QIconEngine>
+#include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPalette>
 #include <QPixmap>
+#include <QToolButton>
 
 #include <algorithm>
 #include <sstream>
@@ -40,6 +42,25 @@ const char* outline(Glyph glyph) {
     case Glyph::Reconnect: return "A 12 12 8 60 -290 M 19.5 3.5 L 18.8 8.2 L 14 7.6";
     case Glyph::Palette: return "R 3 4 18 16 2.5 M 6.5 8.5 L 17.5 8.5 M 6.5 12.5 L 13 12.5 M 6.5 16 L 15 16";
     case Glyph::Settings: return "M 3 7 L 10 7 M 15 7 L 21 7 E 12.5 7 2.5 2.5 M 3 16.5 L 6 16.5 M 11 16.5 L 21 16.5 E 8.5 16.5 2.5 2.5";
+    case Glyph::Home: return "M 3.5 11.5 L 12 4 L 20.5 11.5 M 5.5 10 L 5.5 20 L 18.5 20 L 18.5 10 M 10 20 L 10 14 L 14 14 L 14 20";
+    case Glyph::Tools: return "M 4 20 L 13 11 A 16 8 4 -135 -270 M 14 3 L 16.5 5.5 L 18.5 7.5 L 21 10";
+    case Glyph::Macro: return "E 12 12 9 9 M 10 8.5 L 16 12 L 10 15.5 Z";
+    case Glyph::Up: return "M 12 20 L 12 5 M 6 11 L 12 5 L 18 11";
+    case Glyph::NewFolder: return "M 3 18.5 L 3 5.5 L 9.5 5.5 L 11.5 8 L 21 8 L 21 18.5 Z M 12 10.5 L 12 16 M 9.2 13.2 L 14.8 13.2";
+    case Glyph::Upload: return "M 4 15 L 4 20 L 20 20 L 20 15 M 12 16 L 12 4 M 7.5 8.5 L 12 4 L 16.5 8.5";
+    case Glyph::Download: return "M 4 15 L 4 20 L 20 20 L 20 15 M 12 4 L 12 16 M 7.5 11.5 L 12 16 L 16.5 11.5";
+    case Glyph::Trash: return "M 4 7 L 20 7 M 9 7 L 9 4 L 15 4 L 15 7 M 6 7 L 7 20 L 17 20 L 18 7 M 10 10.5 L 10.3 16.5 M 14 10.5 L 13.7 16.5";
+    case Glyph::Follow: return "E 12 12 6 6 M 12 3 L 12 8 M 12 16 L 12 21 M 3 12 L 8 12 M 16 12 L 21 12";
+    case Glyph::Hidden: return "M 2.5 12 L 7 7.5 L 12 6 L 17 7.5 L 21.5 12 L 17 16.5 L 12 18 L 7 16.5 Z E 12 12 2.8 2.8";
+    case Glyph::Tunnel: return "M 3 19 L 3 12 A 12 12 9 180 -180 L 21 19 M 8 19 L 8 13 A 12 13 4 180 -180 L 16 19 M 2 19 L 22 19";
+    case Glyph::Broadcast: return "E 12 12 1.6 1.6 A 12 12 5 45 -90 A 12 12 9 45 -90 A 12 12 5 135 90 A 12 12 9 135 90";
+    case Glyph::Layout: return "R 3 4 18 16 2.5 M 12 4 L 12 20 M 3 12 L 21 12";
+    case Glyph::Single: return "R 3 4 18 16 2.5";
+    case Glyph::Import: return "M 13 4 L 4 4 L 4 20 L 20 20 L 20 11 M 20 4 L 11 13 M 11 7 L 11 13 L 17 13";
+    case Glyph::Close: return "M 7 7 L 17 17 M 17 7 L 7 17";
+    case Glyph::Plus: return "M 12 5 L 12 19 M 5 12 L 19 12";
+    case Glyph::Lock: return "R 5 11 14 9.5 2 M 8 11 L 8 8 A 12 8 4 180 -180 L 16 11 M 12 14.5 L 12 17";
+    case Glyph::Log: return "M 6 3.5 L 14 3.5 L 18.5 8 L 18.5 20.5 L 6 20.5 Z M 14 3.5 L 14 8 L 18.5 8 M 9 12 L 15.5 12 M 9 16 L 15.5 16";
     }
     return "";
 }
@@ -112,7 +133,38 @@ private:
     QColor m_color;
 };
 
+class TileEngine : public GlyphEngine {
+public:
+    TileEngine(Glyph glyph, const QColor& color) : GlyphEngine(glyph, Qt::white), m_tile(color) {}
+
+    void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override {
+        const qreal side = std::min(rect.width(), rect.height());
+        const QRectF tile(rect.x() + (rect.width() - side) / 2, rect.y() + (rect.height() - side) / 2, side, side);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setOpacity(mode == QIcon::Disabled ? 0.4 : 1.0);
+        QLinearGradient fill(tile.topLeft(), tile.bottomLeft());
+        fill.setColorAt(0, m_tile.lighter(118));
+        fill.setColorAt(1, m_tile.darker(108));
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(fill);
+        painter->drawRoundedRect(tile, side * 0.22, side * 0.22);
+        const int margin = static_cast<int>(side * 0.17);
+        GlyphEngine::paint(painter, tile.toAlignedRect().adjusted(margin, margin, -margin, -margin), QIcon::Normal, state);
+        painter->restore();
+    }
+
+    QIconEngine* clone() const override { return new TileEngine(*this); }
+
+private:
+    QColor m_tile;
+};
+
 } // namespace
+
+QIcon Icons::tile(Glyph glyph, const QColor& color) {
+    return QIcon(new TileEngine(glyph, color));
+}
 
 QIcon Icons::icon(Glyph glyph, const QColor& color) {
     return QIcon(new GlyphEngine(glyph, color));
@@ -136,4 +188,14 @@ QIcon Icons::forSession(const wt::session::SessionProfile& profile) {
     case SessionKind::Local: break;
     }
     return localShell();
+}
+
+QToolButton* Icons::button(Glyph glyph, const QString& tip, QWidget* parent) {
+    auto* tool = new QToolButton(parent);
+    tool->setIcon(icon(glyph));
+    tool->setIconSize(QSize(18, 18));
+    tool->setToolTip(tip);
+    tool->setAccessibleName(tip);
+    tool->setAutoRaise(true);
+    return tool;
 }

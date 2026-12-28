@@ -244,12 +244,32 @@
         <translation>展开全部输出</translation>
     </message>
     <message>
-        <source>Session Side Bar</source>
-        <translation>会话侧边栏</translation>
+        <source>Side Bar</source>
+        <translation>侧边栏</translation>
     </message>
     <message>
         <source>Tool Bar</source>
         <translation>工具栏</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>主页</translation>
+    </message>
+    <message>
+        <source>One Terminal</source>
+        <translation>单个终端</translation>
+    </message>
+    <message>
+        <source>Two Side by Side</source>
+        <translation>左右两个</translation>
+    </message>
+    <message>
+        <source>Two on Top of Each Other</source>
+        <translation>上下两个</translation>
+    </message>
+    <message>
+        <source>Four in a Grid</source>
+        <translation>四宫格</translation>
     </message>
     <message>
         <source>Network Tools...</source>
@@ -545,6 +565,18 @@
         <translation>主目录</translation>
     </message>
     <message>
+        <source>New folder</source>
+        <translation>新建文件夹</translation>
+    </message>
+    <message>
+        <source>Open a terminal here</source>
+        <translation>在此处打开终端</translation>
+    </message>
+    <message>
+        <source>Show hidden files</source>
+        <translation>显示隐藏文件</translation>
+    </message>
+    <message>
         <source>%1 is not a folder</source>
         <translation>%1 不是文件夹</translation>
     </message>
@@ -661,6 +693,10 @@
         <translation>[已保存的会话“%1”已不存在]</translation>
     </message>
     <message>
+        <source>Close the tab</source>
+        <translation>关闭标签页</translation>
+    </message>
+    <message>
         <source>Session log: %1</source>
         <translation>会话日志：%1</translation>
     </message>
@@ -731,6 +767,10 @@
         <translation>视图(&amp;V)</translation>
     </message>
     <message>
+        <source>&amp;Layout</source>
+        <translation>布局(&amp;L)</translation>
+    </message>
+    <message>
         <source>&amp;Theme</source>
         <translation>主题(&amp;T)</translation>
     </message>
@@ -787,16 +827,92 @@
         <translation>无法保存会话：%1</translation>
     </message>
     <message>
+        <source>Open a terminal; press longer for other sessions</source>
+        <translation>打开终端；长按可选择其他会话</translation>
+    </message>
+    <message>
+        <source>Terminal</source>
+        <translation>终端</translation>
+    </message>
+    <message>
+        <source>Reconnect</source>
+        <translation>重新连接</translation>
+    </message>
+    <message>
+        <source>Server Files</source>
+        <translation>服务器文件</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>布局</translation>
+    </message>
+    <message>
+        <source>Show several terminals at once</source>
+        <translation>同时显示多个终端</translation>
+    </message>
+    <message>
+        <source>Broadcast</source>
+        <translation>广播</translation>
+    </message>
+    <message>
+        <source>Monitor</source>
+        <translation>监控</translation>
+    </message>
+    <message>
+        <source>Tunnels</source>
+        <translation>隧道</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>网络</translation>
+    </message>
+    <message>
+        <source>Find</source>
+        <translation>查找</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>命令</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>Local shell</source>
+        <translation>本地终端</translation>
+    </message>
+    <message>
+        <source>Side Bar</source>
+        <translation>侧边栏</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>服务器</translation>
+    </message>
+    <message>
         <source>Files</source>
         <translation>文件</translation>
+    </message>
+    <message>
+        <source>Edit Quick Commands...</source>
+        <translation>编辑快捷命令…</translation>
     </message>
     <message>
         <source>File browser: %1</source>
         <translation>文件浏览器：%1</translation>
     </message>
     <message>
-        <source>The file browser shows the active SSH session</source>
-        <translation>文件浏览器显示当前活动的 SSH 会话</translation>
+        <source>Home</source>
+        <translation>主页</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is not an address like user@host or telnet://host</source>
+        <translation>“%1”不是有效地址，应类似 user@host 或 telnet://host</translation>
+    </message>
+    <message>
+        <source>tmux arranges the panes of this tab</source>
+        <translation>此标签页的窗格由 tmux 排列</translation>
     </message>
     <message>
         <source>Red</source>
@@ -825,10 +941,6 @@
     <message>
         <source>Tool Bar</source>
         <translation>工具栏</translation>
-    </message>
-    <message>
-        <source>Sessions</source>
-        <translation>会话</translation>
     </message>
     <message>
         <source>Open: %1</source>
@@ -2261,6 +2373,14 @@ Do you want to continue connecting?</source>
         <translation>有选择则复制，否则粘贴</translation>
     </message>
     <message>
+        <source>Show the home tab</source>
+        <translation>显示主页标签页</translation>
+    </message>
+    <message>
+        <source>Show the files of a server as soon as its session is connected</source>
+        <translation>会话连接后立即显示服务器文件</translation>
+    </message>
+    <message>
         <source>Show several lines of text before pasting them</source>
         <translation>粘贴多行文本前先预览</translation>
     </message>
@@ -2526,28 +2646,20 @@ Save anyway?</source>
         <translation>主目录</translation>
     </message>
     <message>
-        <source>New</source>
-        <translation>新建</translation>
-    </message>
-    <message>
         <source>New folder</source>
         <translation>新建文件夹</translation>
-    </message>
-    <message>
-        <source>Upload</source>
-        <translation>上传</translation>
     </message>
     <message>
         <source>Upload files</source>
         <translation>上传文件</translation>
     </message>
     <message>
-        <source>Download</source>
-        <translation>下载</translation>
-    </message>
-    <message>
         <source>Download the selection</source>
         <translation>下载所选项</translation>
+    </message>
+    <message>
+        <source>Show hidden files</source>
+        <translation>显示隐藏文件</translation>
     </message>
     <message>
         <source>Delete</source>
@@ -2556,10 +2668,6 @@ Save anyway?</source>
     <message>
         <source>Delete the selection</source>
         <translation>删除所选项</translation>
-    </message>
-    <message>
-        <source>Follow</source>
-        <translation>跟随</translation>
     </message>
     <message>
         <source>Show the directory the terminal is in</source>
@@ -2715,6 +2823,49 @@ Save anyway?</source>
     </message>
 </context>
 <context>
+    <name>SideBar</name>
+    <message>
+        <source>Quick connect: user@host</source>
+        <translation>快速连接：user@host</translation>
+    </message>
+    <message>
+        <source>For example: root@10.0.0.5, me@host:2222, telnet://switch, /dev/ttyUSB0@115200</source>
+        <translation>例如：root@10.0.0.5、me@host:2222、telnet://switch、/dev/ttyUSB0@115200</translation>
+    </message>
+    <message>
+        <source>Sessions</source>
+        <translation>会话</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>工具</translation>
+    </message>
+    <message>
+        <source>Macros</source>
+        <translation>宏</translation>
+    </message>
+    <message>
+        <source>This Computer</source>
+        <translation>本机</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>服务器</translation>
+    </message>
+    <message>
+        <source>The files of a server appear here when its SSH session is connected.</source>
+        <translation>SSH 会话连接后，服务器上的文件会显示在这里。</translation>
+    </message>
+    <message>
+        <source>Record what you type, or save commands, to run them here with a double click.</source>
+        <translation>录制输入内容或保存命令后，可在此双击运行。</translation>
+    </message>
+</context>
+<context>
     <name>SshBackend</name>
     <message>
         <source>Nothing to connect to</source>
@@ -2735,6 +2886,45 @@ Save anyway?</source>
     <message>
         <source>[%1. Reconnecting in %2 s (attempt %3 of %4)...]</source>
         <translation>[%1。%2 秒后重连（第 %3 次，共 %4 次）...]</translation>
+    </message>
+</context>
+<context>
+    <name>StartPage</name>
+    <message>
+        <source>Sessions you save appear here.</source>
+        <translation>保存的会话会显示在这里。</translation>
+    </message>
+    <message>
+        <source>user@host, or an address like telnet://switch</source>
+        <translation>user@host，或 telnet://switch 这样的地址</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>连接</translation>
+    </message>
+    <message>
+        <source>Local Terminal</source>
+        <translation>本地终端</translation>
+    </message>
+    <message>
+        <source>New Session</source>
+        <translation>新建会话</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>Import Sessions</source>
+        <translation>导入会话</translation>
+    </message>
+    <message>
+        <source>Saved Sessions</source>
+        <translation>已保存的会话</translation>
+    </message>
+    <message>
+        <source>Recent Sessions</source>
+        <translation>最近的会话</translation>
     </message>
 </context>
 <context>

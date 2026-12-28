@@ -77,6 +77,8 @@ private:
     QComboBox* m_language = nullptr;
     QComboBox* m_uiTheme = nullptr;
     QSpinBox* m_opacity = nullptr;
+    QCheckBox* m_homeTab = nullptr;
+    QCheckBox* m_filesOnConnect = nullptr;
     QComboBox* m_rightClick = nullptr;
     QCheckBox* m_confirmPaste = nullptr;
     QCheckBox* m_hidePointer = nullptr;

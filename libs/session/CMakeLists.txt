@@ -2,6 +2,7 @@
 # reconnect policy, session logs, command history) and its JSON persistence.
 
 add_library(wt_session STATIC
+    include/wt/session/Address.h
     include/wt/session/Backoff.h
     include/wt/session/CommandHistory.h
     include/wt/session/HostStats.h
@@ -12,6 +13,7 @@ add_library(wt_session STATIC
     include/wt/session/Settings.h
     include/wt/session/Theme.h
     include/wt/session/Workspace.h
+    src/Address.cpp
     src/Backoff.cpp
     src/CommandHistory.cpp
     src/HostStats.cpp

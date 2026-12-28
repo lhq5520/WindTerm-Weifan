@@ -102,7 +102,9 @@ struct WindowSettings {
     UiTheme theme = UiTheme::System;
     int opacity = 100; // percent
     bool toolBar = true;
-    bool sessionPanel = true; // the saved sessions at the left
+    bool sessionPanel = true; // the side bar: sessions, files, tools, macros
+    bool homeTab = true;
+    bool filesOnConnect = true; // show the server's files as soon as an SSH session is connected
     bool quickBar = false;
     std::vector<QuickCommand> quickCommands;
     RightClick rightClick = RightClick::Menu;

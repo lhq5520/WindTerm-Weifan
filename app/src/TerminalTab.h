@@ -31,6 +31,8 @@ public:
     // Removes and deletes a pane; collapses splitters left with a single child. Emits empty()
     // when the last pane goes.
     void closePane(TerminalPane* pane);
+    // Like closePane(), but the pane lives on without a parent, for another tab.
+    void takePane(TerminalPane* pane);
     // Rebuilds the splits. Panes that are not part of it are deleted, new ones are taken over.
     struct Arrangement {
         TerminalPane* pane = nullptr; // for a leaf

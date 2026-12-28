@@ -21,6 +21,10 @@ public:
     explicit TerminalPane(AppContext* context, QWidget* parent = nullptr);
     ~TerminalPane() override;
 
+    // Space between the edge of the pane and the text, in the background colour of the terminal.
+    static constexpr int kPaddingLeft = 6;
+    static constexpr int kPaddingTop = 4;
+
     TerminalSession* session() const { return m_session; }
     TerminalWidget* terminal() const { return m_terminal; }
     SearchBar* searchBar() const { return m_searchBar; }
@@ -67,6 +71,9 @@ Q_SIGNALS:
     void bellRang(TerminalPane* pane);
     // A notify trigger matched.
     void triggerNotification(TerminalPane* pane, const QString& title, const QString& message);
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
 
 private:
     void wireSession();

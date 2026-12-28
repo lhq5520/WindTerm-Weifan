@@ -51,6 +51,11 @@ public:
     const wt::session::SessionStore& sessions() const { return m_sessions; }
     bool saveSessions();
 
+    // ---- Sessions opened lately, newest first (recent.json)
+    QString recentPath() const;
+    void noteOpened(const std::string& profileId);
+    std::vector<wt::session::SessionProfile> recentSessions() const;
+
     // ---- Command history for completion (history.json; saved shortly after changes)
     QString historyPath() const;
     void recordCommand(const QString& context, const QString& command);
@@ -112,6 +117,7 @@ public:
 Q_SIGNALS:
     void settingsChanged();
     void sessionsChanged();
+    void recentChanged();
     // The vault was locked (manually or after the idle timeout); its key is gone from memory.
     void vaultLocked();
 
@@ -130,6 +136,7 @@ private:
                                      QWidget* parent);
     bool removeVaultCredential(const std::string& id, QWidget* parent);
 
+    std::vector<std::string> m_recent; // ids
     QTimer m_vaultLock;
     std::chrono::milliseconds m_vaultLockOverride{0};
 

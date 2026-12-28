@@ -14,6 +14,8 @@
 #include "PasteDialog.h"
 #include "QuickBar.h"
 #include "SessionPanel.h"
+#include "SideBar.h"
+#include "StartPage.h"
 #include "TerminalPane.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
@@ -151,11 +153,14 @@ void MainWindow::applyWindowSettings() {
         setWindowOpacity(opacity);
     }
     m_toolBar->setVisible(window.toolBar && !m_focusMode);
-    if (window.sessionPanel && !m_sessionPanel) {
-        createSessionPanel();
+    const bool hidden = m_sideDock->isHidden();
+    m_sideDock->setVisible(window.sessionPanel && !m_focusMode);
+    m_sideBar->setMacros(window.quickCommands);
+    if (hidden != m_sideDock->isHidden()) {
+        syncFiles();
     }
-    if (m_sessionDock) {
-        m_sessionDock->setVisible(window.sessionPanel && !m_focusMode);
+    if (m_home && !window.homeTab && m_tabs->count() > 1) {
+        delete std::exchange(m_home, nullptr);
     }
     if (window.quickBar && !m_quickBar) {
         m_quickBar = new QuickBar(this);
@@ -183,94 +188,6 @@ void MainWindow::applyWindowSettings() {
     } else {
         m_idleTimer.stop();
     }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Tool bar and session side bar
-
-void MainWindow::createToolBar() {
-    using Icons::Glyph;
-    m_toolBar = new QToolBar(tr("Tool Bar"), this);
-    m_toolBar->setObjectName(QStringLiteral("ToolBar"));
-    m_toolBar->setMovable(false);
-    m_toolBar->setIconSize(QSize(20, 20));
-    m_toolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    addToolBar(Qt::TopToolBarArea, m_toolBar);
-    const auto add = [this](Action id, Glyph glyph) {
-        QAction* item = action(id);
-        item->setIcon(Icons::icon(glyph));
-        item->setIconVisibleInMenu(false);
-        m_toolBar->addAction(item);
-    };
-    add(Action::SessionPanel, Glyph::Sidebar);
-    m_toolBar->addSeparator();
-    add(Action::NewTab, Glyph::NewTab);
-    add(Action::NewSshSession, Glyph::NewSession);
-    if (auto* button = qobject_cast<QToolButton*>(m_toolBar->widgetForAction(action(Action::NewSshSession)))) {
-        auto* kinds = new QMenu(button);
-        for (const Action id : {Action::NewSshSession, Action::NewTelnetSession, Action::NewTcpSession,
-                                Action::NewSerialSession, Action::ImportSessions, Action::SessionManager}) {
-            kinds->addAction(action(id));
-        }
-        button->setMenu(kinds);
-        button->setPopupMode(QToolButton::MenuButtonPopup);
-    }
-    add(Action::Reconnect, Glyph::Reconnect);
-    m_toolBar->addSeparator();
-    add(Action::SplitRight, Glyph::SplitRight);
-    add(Action::SplitDown, Glyph::SplitDown);
-    add(Action::Find, Glyph::Find);
-    m_toolBar->addSeparator();
-    add(Action::LocalFiles, Glyph::LocalFiles);
-    add(Action::ToggleFileBrowser, Glyph::RemoteFiles);
-    add(Action::RemoteMonitor, Glyph::Monitor);
-    add(Action::CommandSender, Glyph::Send);
-    auto* space = new QWidget(m_toolBar);
-    space->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    m_toolBar->addWidget(space);
-    add(Action::CommandPalette, Glyph::Palette);
-    add(Action::Settings, Glyph::Settings);
-}
-
-void MainWindow::updateToolTips() {
-    for (QAction* item : m_toolBar->actions()) {
-        if (!item->text().isEmpty()) {
-            QString text = item->text();
-            text.remove(QStringLiteral("..."));
-            const QString keys = item->shortcut().toString(QKeySequence::NativeText);
-            item->setToolTip(keys.isEmpty() ? text : QStringLiteral("%1 (%2)").arg(text, keys));
-        }
-    }
-}
-
-void MainWindow::createSessionPanel() {
-    m_sessionDock = new QDockWidget(tr("Sessions"), this);
-    m_sessionDock->setObjectName(QStringLiteral("SessionDock"));
-    m_sessionPanel = new SessionPanel(m_context, m_sessionDock);
-    m_sessionDock->setWidget(m_sessionPanel);
-    addDockWidget(Qt::LeftDockWidgetArea, m_sessionDock);
-    connect(m_sessionDock, &QDockWidget::visibilityChanged, this, [this] {
-        // Closed with its own button: remember it like the menu entry does.
-        if (m_sessionDock->isHidden() && !m_closing && !m_focusMode && m_context->settings().window.sessionPanel) {
-            updateSettings([](wt::session::Settings& s) { s.window.sessionPanel = false; });
-        }
-    });
-    connect(m_sessionPanel, &SessionPanel::openRequested, this, &MainWindow::openProfile);
-    connect(m_sessionPanel, &SessionPanel::localShellRequested, this, &MainWindow::newTab);
-    connect(m_sessionPanel, &SessionPanel::createRequested, this, &MainWindow::newSession);
-    connect(m_sessionPanel, &SessionPanel::importRequested, this, &MainWindow::importSessions);
-    connect(m_sessionPanel, &SessionPanel::failed, this, &MainWindow::reportError);
-}
-
-QMenu* MainWindow::createPopupMenu() {
-    // The own actions rather than Qt's: they are saved with the settings.
-    auto* menu = new QMenu(this);
-    for (const Action id : {Action::SessionPanel, Action::ToolBar, Action::QuickBar, Action::CommandSender,
-                            Action::LocalFiles, Action::ToggleFileBrowser, Action::RemoteMonitor,
-                            Action::CommandOutline}) {
-        menu->addAction(action(id));
-    }
-    return menu;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -329,6 +246,9 @@ void MainWindow::showTabSearch() {
     QList<CommandPalette::Entry> entries;
     for (int i = 0; i < m_tabs->count(); ++i) {
         TerminalTab* tab = tabAt(i);
+        if (!tab) {
+            continue; // the home tab
+        }
         const QList<TerminalPane*> panes = tab->panes();
         for (TerminalPane* pane : panes) {
             const QString title = panes.size() == 1 ? tab->title() : tab->title() + QStringLiteral(" ▸ ") + pane->title();
@@ -615,10 +535,20 @@ void MainWindow::fillTabMenu(QMenu* menu, int index) {
 
 void MainWindow::updateTabIcon(int index) {
     TerminalTab* tab = tabAt(index);
-    const QRgb shown = m_tabs->tabBar()->tabData(index).toUInt();
-    const QRgb wanted = tab && tab->color().isValid() ? tab->color().rgb() : 0;
+    if (!tab) {
+        return;
+    }
+    // The colour the user gave the tab, else what kind of session it shows.
+    const TerminalPane* pane = tab->activePane();
+    const auto* profile = pane ? pane->profile() : nullptr;
+    const QString shown = m_tabs->tabBar()->tabData(index).toString();
+    const QString wanted = tab->color().isValid() ? tab->color().name()
+                           : profile              ? QStringLiteral("kind%1").arg(static_cast<int>(profile->kind))
+                                                  : QStringLiteral("shell");
     if (shown != wanted) {
-        m_tabs->setTabIcon(index, colorIcon(tab->color()));
+        m_tabs->setTabIcon(index, tab->color().isValid() ? colorIcon(tab->color())
+                                  : profile              ? Icons::forSession(*profile)
+                                                         : Icons::localShell());
         m_tabs->tabBar()->setTabData(index, wanted);
     }
 }
@@ -763,6 +693,8 @@ void MainWindow::changeEvent(QEvent* event) {
             const QSignalBlocker blocker(fullScreen);
             fullScreen->setChecked(isFullScreen());
         }
+    } else if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ThemeChange) {
+        applyChrome(); // the system or the user switched between light and dark
     }
 }
 
@@ -882,7 +814,7 @@ void MainWindow::followDirectory() {
         return;
     }
     if (!pane->isRemote()) {
-        if (m_localFiles && m_localDock->isVisible() && m_localFiles->currentPath() != directory &&
+        if (m_localFiles && m_localFiles->isVisible() && m_localFiles->currentPath() != directory &&
             QFileInfo(directory).isDir()) {
             m_localFiles->navigate(directory);
         }
@@ -890,55 +822,11 @@ void MainWindow::followDirectory() {
         return;
     }
 #ifdef WT_HAVE_SSH
-    if (m_fileBrowser && m_fileDock->isVisible() && !m_fileBrowser->isBusy()) {
+    if (m_fileBrowser && m_fileBrowser->isVisible() && !m_fileBrowser->isBusy()) {
         m_fileBrowser->followTo(directory);
         m_followed = key;
     }
 #endif
-}
-
-void MainWindow::setLocalFilesVisible(bool visible) {
-    if (visible && !m_localDock) {
-        m_localDock = new QDockWidget(tr("Local Files"), this);
-        m_localDock->setObjectName(QStringLiteral("LocalFilesDock"));
-        m_localFiles = new LocalFilesPanel(m_localDock);
-        m_localDock->setWidget(m_localFiles);
-        addDockWidget(Qt::LeftDockWidgetArea, m_localDock);
-        trackDock(m_localDock, Action::LocalFiles);
-        connect(m_localFiles, &LocalFilesPanel::errorOccurred, this,
-                [this](const QString& message) { statusBar()->showMessage(message, 8000); });
-        connect(m_localFiles, &LocalFilesPanel::insertRequested, this, [this](const QStringList& files) {
-            if (TerminalPane* pane = activePane()) {
-                insertPaths(pane, files);
-            }
-        });
-        connect(m_localFiles, &LocalFilesPanel::terminalRequested, this, [this](const QString& directory) {
-            TerminalPane* pane = createPane();
-            addTab(pane);
-            TerminalSession::Options options;
-            options.workingDirectory = directory;
-#ifdef Q_OS_MACOS
-            options.loginShell = true;
-#endif
-            if (!startPaneLocal(pane, options)) {
-                reportError(m_errorString);
-            }
-        });
-#ifdef WT_HAVE_SSH
-        connect(m_localFiles, &LocalFilesPanel::menuAboutToShow, this,
-                [this] { m_localFiles->setUploadEnabled(m_fileBrowser && m_fileBrowser->isConnected()); });
-        connect(m_localFiles, &LocalFilesPanel::uploadRequested, this, [this](const QStringList& files) {
-            if (m_fileBrowser && m_fileBrowser->isConnected()) {
-                m_fileBrowser->uploadFiles(files);
-            }
-        });
-#endif
-    }
-    showDock(m_localDock, Action::LocalFiles, visible);
-    if (visible) {
-        m_followed.clear();
-        followDirectory();
-    }
 }
 
 void MainWindow::insertPaths(TerminalPane* pane, const QStringList& files) {

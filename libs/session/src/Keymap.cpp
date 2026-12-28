@@ -68,8 +68,13 @@ const std::vector<ActionInfo>& allActions() {
         {Action::ToggleFold, "toggle-fold", "Fold/Unfold Output"},
         {Action::FoldAll, "fold-all", "Fold All Output"},
         {Action::UnfoldAll, "unfold-all", "Unfold All Output"},
-        {Action::SessionPanel, "session-panel", "Session Side Bar"},
+        {Action::SessionPanel, "session-panel", "Side Bar"},
         {Action::ToolBar, "tool-bar", "Tool Bar"},
+        {Action::HomeTab, "home-tab", "Home"},
+        {Action::LayoutSingle, "layout-single", "One Terminal"},
+        {Action::LayoutColumns, "layout-columns", "Two Side by Side"},
+        {Action::LayoutRows, "layout-rows", "Two on Top of Each Other"},
+        {Action::LayoutGrid, "layout-grid", "Four in a Grid"},
     };
     return actions;
 }

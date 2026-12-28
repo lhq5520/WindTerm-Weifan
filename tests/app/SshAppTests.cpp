@@ -34,6 +34,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QToolButton>
 #include <QTreeWidget>
 
 using namespace wt::session;
@@ -111,6 +112,7 @@ class SshAppTests : public QObject {
         Settings settings = context->settings();
         settings.confirmCloseRunning = false;
         settings.knownHostsFile = m_sshd.knownHosts();
+        settings.window.filesOnConnect = true; // (the file is shared by the tests)
         context->setSettings(settings);
         context->setVaultCost(1024, 1);
         context->setMasterPasswordProvider([](bool, QWidget*) { return std::optional<QString>(QStringLiteral("master")); });
@@ -137,6 +139,7 @@ class SshAppTests : public QObject {
         options.session.program = QStringLiteral("/bin/sh");
         options.session.arguments = {QStringLiteral("-c"), QStringLiteral("exec sleep 60")};
         auto w = std::make_unique<MainWindow>(options, context);
+        w->resize(1200, 700); // wide enough that messages stay on one line
         w->start();
         w->show();
         return w;
@@ -364,9 +367,10 @@ private Q_SLOTS:
         auto w = window(makeContext());
         TerminalPane* pane = w->openProfile(profile(QStringLiteral("files")));
         QTRY_VERIFY_WITH_TIMEOUT(isConnected(pane), 15000);
-        w->action(Action::ToggleFileBrowser)->trigger();
+        // They appear by themselves.
+        QTRY_VERIFY(w->fileBrowser() && w->fileBrowser()->isVisible());
+        QVERIFY(w->action(Action::ToggleFileBrowser)->isChecked());
         SftpPanel* panel = w->fileBrowser();
-        QVERIFY(panel);
         QTRY_VERIFY_WITH_TIMEOUT(panel->isConnected() && !panel->isBusy(), 15000);
         const SshBackend* backend = sshBackend(pane);
         QVERIFY(backend);
@@ -412,6 +416,53 @@ private Q_SLOTS:
 
         w->action(Action::ToggleFileBrowser)->trigger();
         QVERIFY(!w->action(Action::ToggleFileBrowser)->isChecked());
+        QVERIFY(!panel->isVisible());
+    }
+
+    void filesFollowTheTerminalAndHideDotFiles() {
+        auto w = window(makeContext());
+        TerminalPane* local = w->activePane();
+        TerminalPane* pane = w->openProfile(profile(QStringLiteral("auto")));
+        QTRY_VERIFY_WITH_TIMEOUT(isConnected(pane), 15000);
+        QTRY_VERIFY(w->fileBrowser());
+        SftpPanel* panel = w->fileBrowser();
+        QTRY_VERIFY_WITH_TIMEOUT(panel->isConnected() && !panel->isBusy(), 15000);
+        const QString dir = QFileInfo(QString::fromStdString(m_sshd.dir())).canonicalFilePath();
+        QVERIFY(wt::platform::writeFileAtomic((dir + QStringLiteral("/.dotfile")).toStdString(), "x").isOk());
+        QSignalSpy listed(panel, &SftpPanel::listed);
+        panel->navigate(dir);
+        QTRY_VERIFY_WITH_TIMEOUT(!listed.isEmpty() && panel->entryNames().contains(QStringLiteral(".dotfile")), 10000);
+        const QList<QTreeWidgetItem*> found = panel->list()->findItems(QStringLiteral(".dotfile"), Qt::MatchExactly);
+        QCOMPARE(found.size(), 1);
+        QTreeWidgetItem* dot = found.first();
+        QVERIFY(dot->isHidden());
+        auto* all = panel->findChild<QToolButton*>(QStringLiteral("hiddenFiles"));
+        QVERIFY(all);
+        all->click();
+        QVERIFY(!dot->isHidden());
+        // A local terminal shows this computer's files, the server's come back with its tab.
+        w->tabs()->setCurrentIndex(0);
+        QCOMPARE(w->activePane(), local);
+        QVERIFY(!panel->isVisible());
+        QVERIFY(w->action(Action::LocalFiles)->isChecked());
+        w->tabs()->setCurrentIndex(1);
+        QVERIFY(panel->isVisible() && panel->isConnected());
+        // Without its terminal the connection ends.
+        w->closeTab(1);
+        QTRY_VERIFY(!panel->isConnected());
+    }
+
+    void filesDoNotAppearWhenSwitchedOff() {
+        AppContext* context = makeContext();
+        Settings settings = context->settings();
+        settings.window.filesOnConnect = false;
+        context->setSettings(settings);
+        auto w = window(context);
+        TerminalPane* pane = w->openProfile(profile(QStringLiteral("quiet")));
+        QTRY_VERIFY_WITH_TIMEOUT(isConnected(pane), 15000);
+        QTest::qWait(300);
+        QVERIFY(!w->fileBrowser() || !w->fileBrowser()->isVisible());
+        QVERIFY(!w->action(Action::ToggleFileBrowser)->isChecked());
     }
 
     void monitorUsesTheSameConnection() {
@@ -444,7 +495,7 @@ private Q_SLOTS:
         const QString remoteDir = QFileInfo(QString::fromStdString(m_sshd.dir())).canonicalFilePath();
         const QString remoteFile = remoteDir + QStringLiteral("/conf.txt");
         QVERIFY(wt::platform::writeFileAtomic(remoteFile.toStdString(), "a=1\r\nb=2\r\n").isOk());
-        w->action(Action::ToggleFileBrowser)->trigger();
+        QTRY_VERIFY(w->fileBrowser());
         SftpPanel* panel = w->fileBrowser();
         QTRY_VERIFY_WITH_TIMEOUT(panel->isConnected() && !panel->isBusy(), 15000);
 

@@ -75,6 +75,7 @@ Q_SIGNALS:
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     struct Worker;
@@ -82,6 +83,7 @@ private:
     void enqueue(const QString& description, std::function<wt::core::Status()> job,
                  std::function<void()> onSuccess = {}, std::function<void(const QString&)> onFailure = {});
     void showEntries(const QString& path, const std::vector<wt::ssh::SftpEntry>& entries);
+    void filterHidden();
     void setBusy(bool busy, const QString& text = {});
     void onProgress(quint64 done, quint64 total);
     struct EditedFile { // on the server, as it was when it was read or written last
@@ -112,6 +114,7 @@ private:
     QString m_home;
     QString m_externalEditor;
     QToolButton* m_follow = nullptr;
+    QToolButton* m_hidden = nullptr;
     std::unique_ptr<QTemporaryDir> m_editDirectory; // copies of the files being edited
     int m_editCount = 0;
     bool m_connected = false;

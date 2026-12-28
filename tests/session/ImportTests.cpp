@@ -2,6 +2,7 @@
 
 #include "WtTest.h"
 
+#include "wt/session/Address.h"
 #include "wt/session/Import.h"
 
 #include <algorithm>
@@ -26,6 +27,43 @@ std::string utf16(const std::string& ascii) {
 }
 
 } // namespace
+
+WT_TEST(address_to_profile) {
+    const auto ssh = [](const char* text, const char* user, const char* host, int port) {
+        const auto p = profileFromAddress(text);
+        WT_REQUIRE(p.has_value());
+        WT_CHECK(p->kind == SessionKind::Ssh);
+        WT_CHECK_EQ(p->ssh.username, std::string(user));
+        WT_CHECK_EQ(p->ssh.host, std::string(host));
+        WT_CHECK_EQ(static_cast<int>(p->ssh.port), port);
+    };
+    ssh("web", "", "web", 22);
+    ssh("  root@10.0.0.1 ", "root", "10.0.0.1", 22);
+    ssh("me@host.example:2222", "me", "host.example", 2222);
+    ssh("ssh://me@host:2200/ignored", "me", "host", 2200);
+    ssh("ssh -p 2222 me@host", "me", "host", 2222);
+    ssh("ssh host -l me -p2222", "me", "host", 2222);
+    ssh("me@[::1]:23", "me", "::1", 23);
+    ssh("fe80::1", "", "fe80::1", 22);
+    WT_CHECK_EQ(profileFromAddress("ssh -i ~/.ssh/key me@host")->ssh.identityFile, std::string("~/.ssh/key"));
+    const auto telnet = profileFromAddress("telnet://switch:2323");
+    WT_REQUIRE(telnet.has_value());
+    WT_CHECK(telnet->kind == SessionKind::Telnet && telnet->telnet.port == 2323 && !telnet->telnet.raw);
+    WT_CHECK_EQ(static_cast<int>(profileFromAddress("telnet switch 24")->telnet.port), 24);
+    WT_CHECK(profileFromAddress("tcp://h:80")->telnet.raw);
+    WT_CHECK(profileFromAddress("RDP://admin@pc")->external.protocol == ExternalProtocol::Rdp);
+    const auto serial = profileFromAddress("/dev/ttyUSB0@115200");
+    WT_REQUIRE(serial.has_value());
+    WT_CHECK(serial->kind == SessionKind::Serial && serial->serial.line.baudRate == 115200);
+    WT_CHECK(profileFromAddress("COM3")->kind == SessionKind::Serial);
+    for (const char* bad : {"", "   ", "two words", "ssh", "ssh -A host", "ssh host ls", "host:", "host:0", "host:70000",
+                            "user:secret@host", "@", "me@", "http://x", "tcp://h", "-oProxyCommand=x", "ssh -- -x",
+                            "me@-oProxyCommand=x", "[::1", "a/b", "$(x)"}) {
+        if (std::string(bad) != "ssh") { // a host of that name
+            WT_CHECK(!profileFromAddress(bad).has_value());
+        }
+    }
+}
 
 WT_TEST(import_ssh_config) {
     const std::string text = "# comment\n"

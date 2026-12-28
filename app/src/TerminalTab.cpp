@@ -106,15 +106,22 @@ void TerminalTab::split(TerminalPane* target, Qt::Orientation orientation, Termi
 }
 
 void TerminalTab::closePane(TerminalPane* pane) {
+    if (panes().contains(pane)) {
+        takePane(pane);
+        pane->deleteLater();
+    }
+}
+
+void TerminalTab::takePane(TerminalPane* pane) {
     const QList<TerminalPane*> all = panes();
     if (!all.contains(pane)) {
         return;
     }
+    disconnect(pane, nullptr, this, nullptr);
     const int index = static_cast<int>(all.indexOf(pane));
     auto* splitter = qobject_cast<QSplitter*>(pane->parentWidget());
     pane->hide();
     pane->setParent(nullptr);
-    pane->deleteLater();
     if (!splitter) {
         m_root = nullptr;
         Q_EMIT empty();

@@ -76,8 +76,13 @@ QList<QPointer<QTranslator>>& installed() {
     QT_TRANSLATE_NOOP("Action", "Fold/Unfold Output"),
     QT_TRANSLATE_NOOP("Action", "Fold All Output"),
     QT_TRANSLATE_NOOP("Action", "Unfold All Output"),
-    QT_TRANSLATE_NOOP("Action", "Session Side Bar"),
+    QT_TRANSLATE_NOOP("Action", "Side Bar"),
     QT_TRANSLATE_NOOP("Action", "Tool Bar"),
+    QT_TRANSLATE_NOOP("Action", "Home"),
+    QT_TRANSLATE_NOOP("Action", "One Terminal"),
+    QT_TRANSLATE_NOOP("Action", "Two Side by Side"),
+    QT_TRANSLATE_NOOP("Action", "Two on Top of Each Other"),
+    QT_TRANSLATE_NOOP("Action", "Four in a Grid"),
     QT_TRANSLATE_NOOP("Action", "Network Tools..."),
 };
 

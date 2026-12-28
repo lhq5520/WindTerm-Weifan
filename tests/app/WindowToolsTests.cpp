@@ -13,6 +13,8 @@
 #include "RecordingBackend.h"
 #include "SessionPanel.h"
 #include "SettingsDialog.h"
+#include "SideBar.h"
+#include "StartPage.h"
 #include "TerminalPane.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
@@ -41,6 +43,7 @@
 #include <QTreeWidget>
 #include <QTest>
 #include <QToolBar>
+#include <QToolButton>
 #include <QUrl>
 
 using wt::session::Action;
@@ -179,9 +182,8 @@ private Q_SLOTS:
         QVERIFY(!f.context->settings().window.toolBar);
         f.window.action(Action::ToolBar)->trigger();
         QVERIFY(f.window.toolBar()->isVisible());
-        auto* dock = qobject_cast<QDockWidget*>(panel->parentWidget());
-        QVERIFY(dock);
-        dock->close(); // its own button
+        f.window.action(Action::SessionPanel)->trigger();
+        QVERIFY(!panel->isVisible());
         QVERIFY(!f.context->settings().window.sessionPanel);
         QVERIFY(!f.window.action(Action::SessionPanel)->isChecked());
         f.window.action(Action::SessionPanel)->trigger();
@@ -196,7 +198,7 @@ private Q_SLOTS:
 
     void sideBarKeepsItsWidth() {
         Fixture f;
-        auto* dock = qobject_cast<QDockWidget*>(f.window.sessionPanel()->parentWidget());
+        QDockWidget* dock = f.window.sideDock();
         const int before = dock->width();
         f.window.resizeDocks({dock}, {before + 60}, Qt::Horizontal);
         QTRY_COMPARE(dock->width(), before + 60);
@@ -206,7 +208,7 @@ private Q_SLOTS:
         MainWindow next(options, f.context.get());
         QVERIFY(next.restoreState(state));
         next.show();
-        QTRY_COMPARE(next.sessionPanel()->parentWidget()->width(), before + 60);
+        QTRY_COMPARE(next.sideDock()->width(), before + 60);
         QVERIFY(next.toolBar()->isVisible());
     }
 
@@ -252,8 +254,92 @@ private Q_SLOTS:
         QTest::keyClick(panel->tree(), Qt::Key_Return);
         QCOMPARE(opened.size(), 1);
         QCOMPARE(f.window.tabCount(), tabs + 1);
-        QVERIFY(f.window.activePane()->profile());
-        QCOMPARE(f.window.activePane()->profile()->name, std::string("my shell"));
+        const wt::session::SessionProfile* shown = f.window.activePane()->profile();
+        QVERIFY(shown);
+        QCOMPARE(QString::fromStdString(shown->name), QStringLiteral("my shell"));
+    }
+
+    void homeTabOpensSessionsAndHasNoTerminal() {
+        Fixture f;
+        wt::session::SessionProfile profile;
+        profile.kind = wt::session::SessionKind::Local;
+        profile.name = "my shell";
+        profile.local.program = "/bin/sh";
+        f.context->sessions().upsert(profile);
+        f.context->saveSessions();
+        f.window.showHome(true);
+        QCOMPARE(f.window.tabs()->currentIndex(), 0);
+        QVERIFY(!f.window.currentTab() && !f.window.activePane());
+        QCOMPARE(f.window.tabCount(), 2);
+        f.window.showHome(true); // no second one
+        QCOMPARE(f.window.tabCount(), 2);
+        // Everything that needs a terminal does nothing here. (Left out: what opens dialogs.)
+        for (const Action id :
+             {Action::SplitRight, Action::SplitDown, Action::ClosePane, Action::FocusNextPane, Action::Find,
+              Action::FindNext, Action::Copy, Action::Paste, Action::SelectAll, Action::ClearScrollback, Action::ZoomIn,
+              Action::ZoomReset, Action::ToggleFileBrowser, Action::Reconnect, Action::SendBreak, Action::PortForwarding,
+              Action::BroadcastToTab, Action::SearchOnline, Action::DuplicateTab, Action::RenameTab, Action::LocalMode,
+              Action::SendFile, Action::ReceiveFile, Action::LocalFiles, Action::RemoteMonitor, Action::CommandOutline,
+              Action::PreviousCommand, Action::NextCommand, Action::ToggleFold, Action::FoldAll, Action::UnfoldAll,
+              Action::LayoutSingle, Action::LayoutGrid, Action::RecordMacro, Action::PasteDialog}) {
+            f.window.action(id)->trigger();
+        }
+        QCOMPARE(f.window.tabCount(), 2);
+        QCOMPARE(f.window.tabs()->currentIndex(), 0);
+        // It is not part of a saved window.
+        QCOMPARE(f.window.captureState().tabs.size(), std::size_t{1});
+
+        auto* home = qobject_cast<StartPage*>(f.window.tabs()->widget(0));
+        QVERIFY(home);
+        auto* saved = home->findChild<QToolButton*>(QStringLiteral("startSession"));
+        QVERIFY(saved);
+        saved->click();
+        QCOMPARE(f.window.tabCount(), 3);
+        QVERIFY(f.window.activePane() && f.window.activePane()->profile());
+        QCOMPARE(f.context->recentSessions().size(), std::size_t{1});
+    }
+
+    void quickConnectOpensAddressesAndNames() {
+        Fixture f;
+        QLineEdit* field = f.window.sideBar()->quickConnect();
+        const int tabs = f.window.tabCount();
+        field->setText(QStringLiteral("not an address"));
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(f.window.tabCount(), tabs);
+        QVERIFY(!f.window.statusBar()->currentMessage().isEmpty());
+        field->setText(QStringLiteral("telnet://127.0.0.1:9")); // nothing answers there
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(f.window.tabCount(), tabs + 1);
+        TerminalPane* pane = f.window.activePane();
+        const wt::session::SessionProfile* opened = pane ? pane->profile() : nullptr;
+        QVERIFY(opened);
+        QVERIFY(opened->kind == wt::session::SessionKind::Telnet);
+        QCOMPARE(int(opened->telnet.port), 9);
+    }
+
+    void layoutsArrangeTerminals() {
+        Fixture f;
+        TerminalPane* first = f.window.activePane();
+        TerminalPane* second = f.window.newTab();
+        QVERIFY(first && second);
+        QCOMPARE(f.window.tabCount(), 2);
+        // The terminal of the other tab comes along.
+        f.window.action(Action::LayoutColumns)->trigger();
+        QCOMPARE(f.window.tabCount(), 1);
+        QCOMPARE(f.window.currentTab()->paneCount(), 2);
+        QVERIFY(f.window.currentTab()->panes().contains(first));
+        QTRY_VERIFY(first->isVisible() && second->isVisible() && first->width() > 100);
+        QCOMPARE(first->mapTo(&f.window, QPoint()).y(), second->mapTo(&f.window, QPoint()).y());
+        QCOMPARE(f.window.activePane(), second);
+        f.window.action(Action::LayoutRows)->trigger();
+        QTRY_COMPARE(first->mapTo(&f.window, QPoint()).x(), second->mapTo(&f.window, QPoint()).x());
+        // New shells fill up what is missing, and nothing is lost on the way back.
+        f.window.action(Action::LayoutGrid)->trigger();
+        QCOMPARE(f.window.currentTab()->paneCount(), 4);
+        f.window.action(Action::LayoutSingle)->trigger();
+        QCOMPARE(f.window.currentTab()->paneCount(), 1);
+        QCOMPARE(f.window.activePane(), second);
+        QCOMPARE(f.window.tabCount(), 4);
     }
 
     void localFilesPanelFollowsAndInserts() {
@@ -522,6 +608,7 @@ private Q_SLOTS:
             const std::int64_t at = view.rowAt(row);
             return at < 0 ? QStringLiteral("<none>") : QString::fromStdString(term.textFrom({at, 0}));
         };
+        f.change([](wt::session::Settings& settings) { settings.window.sessionPanel = false; }); // room for the lines
         f.window.action(Action::CommandOutline)->trigger();
         run("first", 100);
         run("second", 200);

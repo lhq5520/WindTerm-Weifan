@@ -30,7 +30,7 @@ int main(int argc, char* argv[]) {
                                         QStringLiteral("Keep the window open after the program exits."));
     const QCommandLineOption loginOption(QStringLiteral("login"), QStringLiteral("Run the shell as a login shell."));
     const QCommandLineOption sizeOption(QStringLiteral("geometry"), QStringLiteral("Initial size, e.g. 120x40."),
-                                        QStringLiteral("COLSxROWS"), QStringLiteral("80x24"));
+                                        QStringLiteral("COLSxROWS"), QStringLiteral("110x32"));
     const QCommandLineOption profileOption(QStringLiteral("profile"), QStringLiteral("Open the saved session <id>."),
                                            QStringLiteral("id"));
     const QCommandLineOption configOption(QStringLiteral("config-dir"),
@@ -97,6 +97,7 @@ int main(int argc, char* argv[]) {
         }
         return 1;
     }
+    window.showHome(!explicitStart && !restored);
     window.show();
     if (!explicitStart) {
         window.openStartSessions();

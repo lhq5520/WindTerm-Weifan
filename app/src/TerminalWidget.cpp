@@ -152,7 +152,10 @@ bool isSafeLinkScheme(const QUrl& url) {
 QFont TerminalAppearance::defaultFont() {
     QFont font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
 #ifdef Q_OS_MACOS
-    font.setFamilies({QStringLiteral("SF Mono"), QStringLiteral("Menlo"), font.family()});
+    font.setFamilies({QStringLiteral("Menlo"), font.family()});
+    if (const QString apple = QStringLiteral("SF Mono"); QFontDatabase::hasFamily(apple)) {
+        font.setFamilies({apple, QStringLiteral("Menlo"), font.family()}); // (naming a missing font is slow)
+    }
     font.setPointSize(13);
 #else
     font.setPointSize(std::max(font.pointSize(), 11));

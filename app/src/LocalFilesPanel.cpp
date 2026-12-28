@@ -1,5 +1,6 @@
 #include "LocalFilesPanel.h"
 
+#include "Icons.h"
 #include "TextFileEditor.h"
 
 #include <QDesktopServices>
@@ -18,9 +19,11 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+using Icons::Glyph;
+
 LocalFilesPanel::LocalFilesPanel(QWidget* parent)
     : QWidget(parent), m_model(new QFileSystemModel(this)), m_view(new QTreeView(this)), m_pathEdit(new QLineEdit(this)) {
-    m_model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
+    m_model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot);
     m_model->setReadOnly(true);
     m_view->setModel(m_model);
     m_view->setRootIsDecorated(false);
@@ -31,23 +34,32 @@ LocalFilesPanel::LocalFilesPanel(QWidget* parent)
     m_view->setDragEnabled(true);
     m_view->setContextMenuPolicy(Qt::CustomContextMenu);
     m_view->setColumnHidden(2, true); // the type
+    m_view->header()->setStretchLastSection(false);
+    m_view->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_view->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     auto* bar = new QHBoxLayout;
-    auto button = [&](const QString& text, const QString& tip, auto slot) {
-        auto* tool = new QToolButton(this);
-        tool->setText(text);
-        tool->setToolTip(tip);
-        tool->setAutoRaise(true);
+    bar->setSpacing(1);
+    const auto button = [&](Glyph glyph, const QString& tip, auto slot) {
+        QToolButton* tool = Icons::button(glyph, tip, this);
         connect(tool, &QToolButton::clicked, this, slot);
         bar->addWidget(tool);
     };
-    button(QStringLiteral("↑"), tr("Parent directory"), [this] { navigate(QDir(m_path).absoluteFilePath(QStringLiteral(".."))); });
-    button(QStringLiteral("⌂"), tr("Home directory"), [this] { navigate(QDir::homePath()); });
-    bar->addWidget(m_pathEdit, 1);
+    button(Glyph::Up, tr("Parent directory"), [this] { navigate(QDir(m_path).absoluteFilePath(QStringLiteral(".."))); });
+    button(Glyph::Home, tr("Home directory"), [this] { navigate(QDir::homePath()); });
+    button(Glyph::NewFolder, tr("New folder"), [this] { makeFolder(); });
+    button(Glyph::Terminal, tr("Open a terminal here"), [this] { Q_EMIT terminalRequested(m_path); });
+    bar->addStretch(1);
+    m_hidden = Icons::button(Glyph::Hidden, tr("Show hidden files"), this);
+    m_hidden->setObjectName(QStringLiteral("hiddenFiles"));
+    m_hidden->setCheckable(true);
+    connect(m_hidden, &QToolButton::toggled, this, &LocalFilesPanel::setShowsHidden);
+    bar->addWidget(m_hidden);
     m_pathEdit->setObjectName(QStringLiteral("localPath"));
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(2, 2, 2, 2);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
     layout->addLayout(bar);
+    layout->addWidget(m_pathEdit);
     layout->addWidget(m_view, 1);
     connect(m_pathEdit, &QLineEdit::returnPressed, this, [this] { navigate(m_pathEdit->text()); });
     connect(m_view, &QTreeView::activated, this, [this](const QModelIndex& index) {
@@ -125,15 +137,32 @@ void LocalFilesPanel::showMenu(const QPoint& pos) {
         menu.addAction(tr("Move to Trash"), this, [this, files] { moveToTrash(files); });
         menu.addSeparator();
     }
-    menu.addAction(tr("New Folder..."), this, [this] {
-        const QString name = QInputDialog::getText(this, tr("New Folder"), tr("Name:"));
-        if (!name.isEmpty() && !QDir(m_path).mkdir(name)) {
-            Q_EMIT errorOccurred(tr("%1 could not be created").arg(name));
-        }
-    });
+    menu.addAction(tr("New Folder..."), this, &LocalFilesPanel::makeFolder);
     const QString directory = files.size() == 1 && QFileInfo(files.first()).isDir() ? files.first() : m_path;
     menu.addAction(tr("Open a Terminal Here"), this, [this, directory] { Q_EMIT terminalRequested(directory); });
     menu.exec(m_view->viewport()->mapToGlobal(pos));
+}
+
+void LocalFilesPanel::makeFolder() {
+    const QString name = QInputDialog::getText(this, tr("New Folder"), tr("Name:"));
+    if (!name.isEmpty() && !QDir(m_path).mkdir(name)) {
+        Q_EMIT errorOccurred(tr("%1 could not be created").arg(name));
+    }
+}
+
+bool LocalFilesPanel::showsHidden() const {
+    return m_hidden->isChecked();
+}
+
+void LocalFilesPanel::setShowsHidden(bool shown) {
+    m_hidden->setChecked(shown);
+    const QDir::Filters all = QDir::AllEntries | QDir::NoDotAndDotDot;
+    m_model->setFilter(shown ? all | QDir::Hidden : all);
+}
+
+void LocalFilesPanel::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    m_view->setColumnHidden(3, width() < 340); // the date: names matter more in a narrow panel
 }
 
 void LocalFilesPanel::rename(const QString& path) {

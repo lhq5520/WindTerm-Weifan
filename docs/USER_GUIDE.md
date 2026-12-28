@@ -8,7 +8,7 @@ WindTerm-Weifan [options] [-- command [args...]]
   --cwd <dir>           start the first shell in <dir>
   --login               run the shell as a login shell (default on macOS)
   --hold                keep panes open after their program exits
-  --geometry COLSxROWS  initial window size (default 80x24)
+  --geometry COLSxROWS  initial window size (default 110x32)
   --profile <id>        open a saved session instead of a local shell
   --config-dir <dir>    read/write settings, sessions and the vault in <dir>
   --no-config           use defaults and save nothing
@@ -20,15 +20,31 @@ used, `vault.json`. Problems in these files are reported on startup and replaced
 
 ## The window
 
-At the left is the session side bar: a local shell and the saved sessions in their folders. A double
-click or Return opens one; the field above filters by name, folder and address, and Return there
-opens the first match. The context menu creates (in the folder that was clicked), edits, duplicates
-and deletes sessions. The tool bar at the top has the most used commands; the arrow next to *New SSH
-Session* lists the other kinds.
+The **side bar** at the left has four pages:
 
-*View ▸ Session Side Bar* and *View ▸ Tool Bar* (also in the context menu of the bars) hide them, and
-the choice is remembered. Focus mode hides everything but the terminal for a while. The sizes of the
-side panels are restored with the window.
+* **Sessions:** a local shell and the saved sessions in their folders. A double click or Return opens
+  one; the filter field searches names, folders and addresses, and Return there opens the first match.
+  The context menu creates (in the folder that was clicked), edits, duplicates and deletes sessions.
+* **Files:** the files of this computer or of the server of the active terminal. They appear by
+  themselves when an SSH session is connected (*Settings ▸ Window* switches that off), and change
+  with the tab.
+* **Tools:** server monitor, tunnels, network tools, file transfer, session log and more.
+* **Macros:** recorded macros and quick commands; a double click runs one.
+
+The **quick connect** field above the pages (and the one on the home tab) takes the name of a saved
+session or an address: `root@10.0.0.5`, `me@host:2222`, `ssh -p 2222 me@host`, `telnet://switch`,
+`rdp://host`, `/dev/ttyUSB0@115200`.
+
+The **home tab** starts new terminals and lists the sessions opened last. *View ▸ Home* brings it
+back; it can be switched off in *Settings ▸ Window*.
+
+The **tool bar** has the most used commands. *Layout* there (and *View ▸ Layout*) shows one, two or
+four terminals at once: terminals of other tabs move into the current one, missing ones are started
+as local shells, and *One Terminal* gives each its own tab again.
+
+*View ▸ Side Bar* and *View ▸ Tool Bar* (also in the context menu of the bars) hide them, and the
+choice is remembered. Focus mode hides everything but the terminal for a while. The sizes of the side
+panels are restored with the window.
 
 ## Tabs and split panes
 
@@ -52,7 +68,7 @@ Default shortcuts (change them in *Settings ▸ Keyboard*; on macOS "⌘" is Com
 | Clear scrollback | Ctrl+Shift+K | ⌘K |
 | Zoom in / out / reset | Ctrl+= / Ctrl+- / Ctrl+0 (or Ctrl+wheel) | ⌘= / ⌘- / ⌘0 |
 | New SSH session | Ctrl+Shift+N | ⌘⇧N |
-| Session side bar | Ctrl+Shift+S | ⌘⇧S |
+| Side bar | Ctrl+Shift+S | ⌘⇧S |
 | Session manager | Ctrl+Shift+M | ⌘⇧O |
 | Settings | Ctrl+, | ⌘, |
 | SFTP file browser | Ctrl+Shift+B | ⌘⇧B |
@@ -218,7 +234,8 @@ accept files without asking. The connection must pass all bytes; inside tmux it 
 
 ## Files on this computer
 
-*Session ▸ Local Files* shows a folder of this computer next to the terminal: open, rename, move to
+*Session ▸ Local Files* (or *This Computer* on the *Files* page of the side bar) shows a folder of this
+computer: open, rename, move to
 the trash, insert paths, open a terminal there or upload to the server of the active session.
 
 ## Server monitor and network tools
@@ -230,14 +247,17 @@ connection and needs nothing installed; it stops when the panel is closed.
 
 ## SFTP file browser
 
-*Session ▸ File Browser (SFTP)* opens a panel for the active SSH pane. It uses its own connection
-with the credentials that already worked for the terminal. You can browse (double-click folders,
+The *Files* page of the side bar shows the server of the active SSH pane (*Session ▸ File Browser
+(SFTP)* opens it). It uses its own connection
+with the credentials that already worked for the terminal. (A server that wants a
+one-time code asks for another one.) You can browse (double-click folders,
 type a path), upload (button, or drop files and folders from your file manager), download files
 and whole folders, create folders, rename and delete (folders recursively). Transfers show
 progress and can be cancelled. *Edit* opens a text file in the built-in editor or in a program of your
 choice (*Settings ▸ Window ▸ Edit remote files with*) and saves it back to the server, with a
 warning if it changed there meanwhile. *Follow* keeps the panel in the terminal's directory (needs a
-shell that reports it with OSC 7).
+shell that reports it with OSC 7). Names that start with a dot are hidden until the eye button is on;
+dates and permissions appear when the side bar is wide enough.
 
 ## Port forwarding, agent and X11 forwarding
 
@@ -363,7 +383,8 @@ language) after a restart. `WT_LANGUAGE=zh_CN` (or `en`) overrides it for one ru
 | `security.credentialStore` | `vault` | `vault` or `system` |
 | `security.vaultLockMinutes` | 30 | lock the vault after this many idle minutes (0 = never) |
 | `window.theme` / `opacity` | `system` / 100 | `system`, `light` or `dark`; percent |
-| `window.toolBar` / `sessionPanel` | true / true | the tool bar and the session side bar |
+| `window.toolBar` / `sessionPanel` | true / true | the tool bar and the side bar |
+| `window.homeTab` / `filesOnConnect` | true / true | the home tab; show the files of a server when it is connected |
 | `window.quickBar` / `quickCommands` | false / [] | buttons with `name`, `text` and `enter` |
 | `window.rightClick` / `confirmMultilinePaste` | `menu` / true | mouse and paste behaviour |
 | `window.timestamps`, `matchBrackets`, `highlightSyntax`, `freeType` | false, true, false, false | see *Working in the terminal* |

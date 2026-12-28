@@ -75,6 +75,11 @@ enum class Action {
     UnfoldAll,
     SessionPanel,
     ToolBar,
+    HomeTab,
+    LayoutSingle,
+    LayoutColumns,
+    LayoutRows,
+    LayoutGrid,
     Count_ // number of actions; not an action
 };
 

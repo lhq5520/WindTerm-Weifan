@@ -29,7 +29,9 @@ legacy `src/` tree as reference material.
            │  TmuxClient       tmux windows/panes as tabs/splits (control mode)      │
            │  TransferBar      X/Y/ZMODEM in a session   LocalFilesPanel, MonitorPanel│
            │  CommandPalette, CommandSender, QuickBar, LockScreen, OutlinePanel,     │
-           │  SessionPanel (side bar), Icons (drawn at any size)                     │
+           │  SideBar          pages: SessionPanel, files, tools, macros             │
+           │  StartPage        home tab       Chrome  colours and style of the bars  │
+           │  Icons            drawn at any size, in the colours of the window       │
            │  Triggers         compiled trigger rules, TriggerRunner per session     │
            │  credentials/     Secret Service (QtDBus), system store / vault switch  │
            │  Translations     .qm loading, translated action titles                 │

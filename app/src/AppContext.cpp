@@ -17,6 +17,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <cstring>
 #include <ctime>
 
@@ -74,6 +75,39 @@ void AppContext::clearWorkspace() {
     if (m_persistent) {
         QFile::remove(workspacePath());
     }
+}
+
+QString AppContext::recentPath() const {
+    return QDir(m_configDir).filePath(QStringLiteral("recent.json"));
+}
+
+void AppContext::noteOpened(const std::string& profileId) {
+    constexpr std::size_t kMaxRecent = 20;
+    if (!m_sessions.find(profileId) || (!m_recent.empty() && m_recent.front() == profileId)) {
+        return;
+    }
+    std::erase(m_recent, profileId);
+    m_recent.insert(m_recent.begin(), profileId);
+    m_recent.resize(std::min(m_recent.size(), kMaxRecent));
+    if (m_persistent) {
+        auto list = wt::core::Json::array();
+        for (const std::string& id : m_recent) {
+            list.push(id);
+        }
+        // (Nothing is lost if this fails.)
+        static_cast<void>(wt::platform::writeFileAtomic(recentPath().toStdString(), list.dump(1) + "\n", true));
+    }
+    Q_EMIT recentChanged();
+}
+
+std::vector<wt::session::SessionProfile> AppContext::recentSessions() const {
+    std::vector<wt::session::SessionProfile> sessions;
+    for (const std::string& id : m_recent) {
+        if (const auto* profile = m_sessions.find(id)) {
+            sessions.push_back(*profile);
+        }
+    }
+    return sessions;
 }
 
 QString AppContext::historyPath() const {
@@ -187,6 +221,15 @@ void AppContext::load() {
     }
     if (const auto status = m_history.load(historyPath().toStdString()); !status) {
         m_warnings << QString::fromStdString(status.message());
+    }
+    if (QFile::exists(recentPath())) {
+        if (const auto text = wt::platform::readFile(recentPath().toStdString(), &error)) {
+            if (const auto json = wt::core::Json::parse(*text, &error)) {
+                for (const auto& id : json->items()) {
+                    m_recent.push_back(id.toString());
+                }
+            }
+        }
     }
     compileTriggers();
     m_warnings << m_triggerErrors;

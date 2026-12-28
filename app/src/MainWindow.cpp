@@ -1,13 +1,16 @@
 #include "MainWindow.h"
 
 #include "AppContext.h"
+#include "Chrome.h"
 #include "ExternalLauncher.h"
 #include "ImportDialog.h"
 #include "LockScreen.h"
 #include "QuickBar.h"
 #include "SerialBackend.h"
 #include "SessionDialogs.h"
+#include "Icons.h"
 #include "SessionPanel.h"
+#include "SideBar.h"
 #include "SettingsDialog.h"
 #include "TelnetBackend.h"
 #include "TerminalPane.h"
@@ -39,8 +42,10 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QTabBar>
+#include <QPainter>
 #include <QTabWidget>
 #include <QToolBar>
+#include <QToolButton>
 #include <QUrl>
 
 using wt::session::Action;
@@ -58,6 +63,20 @@ bool isHeadless() {
     return platform == QLatin1String("offscreen") || platform == QLatin1String("minimal");
 }
 
+// Fills the space beside the tabs like the rest of the window; some styles draw a bar of their own.
+class TabArea : public QTabWidget {
+public:
+    using QTabWidget::QTabWidget;
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        const Chrome::Colors c = Chrome::colors();
+        painter.fillRect(rect(), c.window);
+        painter.fillRect(0, tabBar()->geometry().bottom(), width(), 1, c.line);
+    }
+};
+
 constexpr int kMaxTabTitle = 32;
 
 } // namespace
@@ -74,13 +93,17 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
     : QMainWindow(parent),
       m_options(std::move(options)),
       m_context(context ? context : AppContext::createEphemeral(this)),
-      m_tabs(new QTabWidget(this)) {
+      m_tabs(new TabArea(this)) {
     m_tabs->setDocumentMode(true);
-    m_tabs->setTabsClosable(true);
+    m_tabs->setTabsClosable(false); // the tabs have buttons of their own, see addTab()
     m_tabs->setMovable(true);
     m_tabs->setUsesScrollButtons(true);
     m_tabs->tabBar()->setAutoHide(false);
+    m_tabs->tabBar()->setDrawBase(false);
     m_tabs->tabBar()->setElideMode(Qt::ElideRight);
+    m_newTab = new QToolButton(m_tabs); // gets its icon and menu in createToolBar()
+    m_newTab->setObjectName(QStringLiteral("newTabButton"));
+    m_tabs->setCornerWidget(m_newTab, Qt::TopRightCorner);
     setCentralWidget(m_tabs);
     statusBar(); // created up front so permanent indicators show at once
     setWindowTitle(QApplication::applicationDisplayName());
@@ -94,7 +117,7 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
             }
         }
         updateTitles();
-        syncFileBrowser();
+        syncFiles();
         syncPaneActions();
     });
     connect(m_context, &AppContext::settingsChanged, this, &MainWindow::applySettings);
@@ -110,7 +133,9 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
     createToolBar();
     applyKeymap();
 
+    createSideBar();
     applyWindowSettings();
+    applyChrome();
     m_idleTimer.setSingleShot(true);
     connect(&m_idleTimer, &QTimer::timeout, this, [this] {
         if (canLockScreen()) {
@@ -120,13 +145,16 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
     qApp->installEventFilter(this);
     m_tabs->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tabs->tabBar(), &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
-        if (const int index = m_tabs->tabBar()->tabAt(pos); index >= 0) {
+        if (const int index = m_tabs->tabBar()->tabAt(pos); tabAt(index)) {
             QMenu menu(this);
             fillTabMenu(&menu, index);
             menu.exec(m_tabs->tabBar()->mapToGlobal(pos));
         }
     });
     connect(m_tabs, &QTabWidget::tabBarDoubleClicked, this, [this](int index) {
+        if (index >= 0 && !tabAt(index)) {
+            return; // the home tab
+        }
         index >= 0 ? renameTab(index) : static_cast<void>(newTab());
     });
 
@@ -136,12 +164,13 @@ MainWindow::MainWindow(Options options, AppContext* context, QWidget* parent)
     if (TerminalWidget* view = m_firstPane->terminal()) {
         // The terminal gets the wanted size; the bars and the side bar come on top of it.
         QSize size = view->sizeForGrid(m_options.session.rows, m_options.session.columns);
+        size += QSize(TerminalPane::kPaddingLeft, TerminalPane::kPaddingTop);
         size.rheight() += m_tabs->tabBar()->sizeHint().height() + statusBar()->sizeHint().height();
         if (m_toolBar && !m_toolBar->isHidden()) {
             size.rheight() += m_toolBar->sizeHint().height();
         }
-        if (m_sessionDock && !m_sessionDock->isHidden()) {
-            size.rwidth() += m_sessionDock->sizeHint().width() + style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent);
+        if (m_sideDock && !m_sideDock->isHidden()) {
+            size.rwidth() += m_sideDock->sizeHint().width() + style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent);
         }
         if (const QScreen* on = screen()) {
             size = size.boundedTo(on->availableGeometry().size());
@@ -154,7 +183,8 @@ MainWindow::~MainWindow() {
     m_closing = true;
     abandonTmux();
     // Panes (and their sessions) go before an owned context, which they may still reference.
-    delete m_fileDock;
+    // The docks go while the window is still a MainWindow: hiding them runs its code.
+    qDeleteAll(findChildren<QDockWidget*>(Qt::FindDirectChildrenOnly));
     delete m_tabs;
 }
 
@@ -188,15 +218,17 @@ wt::session::WindowState MainWindow::captureState() const {
             tabState.title = tab->customTitle().toStdString();
             tabState.color = tab->color().isValid() ? tab->color().name().toStdString() : std::string();
             tabState.activePane = std::max(0, static_cast<int>(tab->panes().indexOf(tab->activePane())));
+            if (i == m_tabs->currentIndex()) {
+                state.currentTab = static_cast<int>(state.tabs.size());
+            }
             state.tabs.push_back(std::move(tabState));
         }
     }
-    state.currentTab = std::max(0, m_tabs->currentIndex());
     return state;
 }
 
 bool MainWindow::restoreState(const wt::session::WindowState& state) {
-    if (state.tabs.empty() || !m_firstPane || m_tabs->count() != 1) {
+    if (!m_firstPane || m_tabs->count() != 1) {
         return false;
     }
     if (!state.geometry.empty()) {
@@ -205,6 +237,9 @@ bool MainWindow::restoreState(const wt::session::WindowState& state) {
     if (!state.panels.empty() &&
         QMainWindow::restoreState(QByteArray::fromBase64(QByteArray::fromStdString(state.panels)))) {
         applyWindowSettings(); // the settings say which of them are shown
+    }
+    if (state.tabs.empty()) {
+        return false;
     }
     for (std::size_t i = 0; i < state.tabs.size(); ++i) {
         TerminalPane* anchor = i == 0 ? m_firstPane : createPane();
@@ -316,6 +351,8 @@ TerminalPane* MainWindow::createPane() {
     connect(pane, &TerminalPane::titleChanged, this, &MainWindow::updateTitles);
     connect(pane, &TerminalPane::triggerNotification, this, &MainWindow::onTriggerNotification);
     connect(pane, &TerminalPane::activated, this, &MainWindow::syncPaneActions);
+    connect(pane, &TerminalPane::activated, this, &MainWindow::updateStatus);
+    connect(pane->terminal(), &TerminalWidget::gridSizeChanged, this, &MainWindow::updateStatus);
     connect(pane->session(), &TerminalSession::loggingChanged, this, &MainWindow::syncPaneActions);
     QPointer<TerminalPane> guarded(pane);
     connect(pane->session(), &TerminalSession::inputSent, this, [this, guarded](const QByteArray& bytes) {
@@ -356,6 +393,15 @@ TerminalTab* MainWindow::addTab(TerminalPane* pane) {
         }
     });
     const int index = m_tabs->addTab(tab, pane->title());
+    auto* closer = new QToolButton(m_tabs->tabBar());
+    closer->setObjectName(QStringLiteral("closeTab"));
+    closer->setIcon(Icons::icon(Icons::Glyph::Close));
+    closer->setIconSize(QSize(14, 14));
+    closer->setAutoRaise(true);
+    closer->setFocusPolicy(Qt::NoFocus);
+    closer->setToolTip(tr("Close the tab"));
+    connect(closer, &QToolButton::clicked, tab, [this, tab] { closeTab(m_tabs->indexOf(tab)); });
+    m_tabs->tabBar()->setTabButton(index, QTabBar::RightSide, closer);
     m_tabs->setCurrentIndex(index);
     pane->setFocus();
     updateTitles();
@@ -531,10 +577,12 @@ bool MainWindow::startPaneProfile(TerminalPane* pane, const wt::session::Session
         return false;
     }
     auto backend = std::make_unique<SshBackend>(std::move(plan), profile.ssh.reconnect, this);
-    connect(backend.get(), &SshBackend::stateChanged, this, [this](SshBackend::State state) {
-        if (state == SshBackend::State::Connected) {
-            syncFileBrowser();
+    QPointer<TerminalPane> guarded(pane);
+    connect(backend.get(), &SshBackend::stateChanged, this, [this, guarded](SshBackend::State state) {
+        if (state == SshBackend::State::Connected && guarded) {
+            onSshConnected(guarded);
         }
+        updateStatus();
         syncMonitor();
     });
     if (profile.ssh.shareConnection && !profile.ssh.forwardX11) {
@@ -578,6 +626,7 @@ TerminalPane* MainWindow::openProfile(const wt::session::SessionProfile& profile
     if (profile.kind == wt::session::SessionKind::External &&
         profile.external.protocol != wt::session::ExternalProtocol::Mosh) {
         // A window of its own: nothing to show in a tab.
+        m_context->noteOpened(profile.id);
         const auto problems = m_context->sessions().validate(profile);
         QString error = problems.empty() ? QString() : QString::fromStdString(problems.front());
         if (!problems.empty() || !ExternalLauncher::launch(profile.external, &error)) {
@@ -585,6 +634,7 @@ TerminalPane* MainWindow::openProfile(const wt::session::SessionProfile& profile
         }
         return nullptr;
     }
+    m_context->noteOpened(profile.id);
     TerminalPane* pane = createPane();
     addTab(pane);
     if (!startPaneProfile(pane, profile)) {
@@ -712,6 +762,7 @@ void MainWindow::updateTitles() {
     const QString title = tab ? tab->title() : QString();
     setWindowTitle(title.isEmpty() ? QApplication::applicationDisplayName()
                                    : title + QStringLiteral(" — ") + QApplication::applicationDisplayName());
+    updateStatus();
 }
 
 void MainWindow::reportError(const QString& message) {
@@ -767,7 +818,6 @@ void MainWindow::createActions() {
     QAction* files = action(Action::ToggleFileBrowser);
     files->setCheckable(true);
     files->setEnabled(sshSupported());
-    connect(files, &QAction::toggled, this, &MainWindow::setFileBrowserVisible);
     for (const Action checkable :
          {Action::ToggleSessionLog, Action::BroadcastToTab, Action::BroadcastToAll, Action::CommandSender,
           Action::QuickBar, Action::RecordMacro, Action::FocusMode, Action::FullScreen, Action::ToggleTimestamps,
@@ -881,7 +931,7 @@ void MainWindow::triggerAction(Action id) {
         break;
     case Action::SessionManager: showSessionManager(); break;
     case Action::Settings: showSettings(); break;
-    case Action::ToggleFileBrowser: break; // a checkable action: see setFileBrowserVisible()
+    case Action::ToggleFileBrowser: setFileBrowserVisible(action(id)->isChecked()); break;
     case Action::Reconnect: reconnectActive(); break;
     case Action::CommandPalette: showCommandPalette(); break;
     case Action::SearchTabs: showTabSearch(); break;
@@ -892,6 +942,11 @@ void MainWindow::triggerAction(Action id) {
     case Action::SessionPanel:
         updateSettings([&](wt::session::Settings& s) { s.window.sessionPanel = action(id)->isChecked(); });
         break;
+    case Action::HomeTab: showHome(true); break;
+    case Action::LayoutSingle: setLayout(1, 1); break;
+    case Action::LayoutColumns: setLayout(1, 2); break;
+    case Action::LayoutRows: setLayout(2, 1); break;
+    case Action::LayoutGrid: setLayout(2, 2); break;
     case Action::ToolBar:
         updateSettings([&](wt::session::Settings& s) { s.window.toolBar = action(id)->isChecked(); });
         break;
@@ -979,11 +1034,16 @@ void MainWindow::createMenus() {
     view->addAction(action(Action::CommandPalette));
     view->addAction(action(Action::SearchTabs));
     view->addSeparator();
+    QMenu* layouts = view->addMenu(tr("&Layout"));
+    for (const Action id : {Action::LayoutSingle, Action::LayoutColumns, Action::LayoutRows, Action::LayoutGrid}) {
+        layouts->addAction(action(id));
+    }
     view->addAction(action(Action::SplitRight));
     view->addAction(action(Action::SplitDown));
     view->addAction(action(Action::FocusNextPane));
     view->addAction(action(Action::FocusPreviousPane));
     view->addSeparator();
+    view->addAction(action(Action::HomeTab));
     view->addAction(action(Action::NextTab));
     view->addAction(action(Action::PreviousTab));
     view->addAction(action(Action::RenameTab));
@@ -1232,69 +1292,4 @@ void MainWindow::newSession(const wt::session::SessionProfile& profile) {
         edited.id = wt::session::SessionStore::generateId();
     }
     openProfile(edited);
-}
-
-// ---------------------------------------------------------------------------------------------
-// SFTP file browser
-
-void MainWindow::setFileBrowserVisible(bool visible) {
-#ifdef WT_HAVE_SSH
-    if (visible && !m_fileDock) {
-        m_fileDock = new QDockWidget(tr("Files"), this);
-        m_fileDock->setObjectName(QStringLiteral("FileBrowserDock"));
-        m_fileBrowser = new SftpPanel(m_fileDock);
-        m_fileDock->setWidget(m_fileBrowser);
-        addDockWidget(Qt::RightDockWidgetArea, m_fileDock);
-        connect(m_fileDock, &QDockWidget::visibilityChanged, this, [this](bool shown) {
-            if (!shown && !m_closing && !isMinimized()) {
-                const QSignalBlocker blocker(action(Action::ToggleFileBrowser));
-                action(Action::ToggleFileBrowser)->setChecked(false);
-            }
-        });
-        connect(m_fileBrowser, &SftpPanel::connectedTo, this, &MainWindow::followDirectory);
-        connect(m_fileBrowser, &SftpPanel::followChanged, this, &MainWindow::followDirectory);
-        connect(m_fileBrowser, &SftpPanel::operationFinished, this, [this](bool ok, const QString& message) {
-            if (!ok && !message.isEmpty()) {
-                statusBar()->showMessage(tr("File browser: %1").arg(message), 8000);
-            }
-        });
-    }
-    if (m_fileDock) {
-        m_fileDock->setVisible(visible);
-    }
-    {
-        const QSignalBlocker blocker(action(Action::ToggleFileBrowser));
-        action(Action::ToggleFileBrowser)->setChecked(visible);
-    }
-    if (visible) {
-        syncFileBrowser();
-    }
-#else
-    Q_UNUSED(visible);
-#endif
-}
-
-void MainWindow::syncFileBrowser() {
-#ifdef WT_HAVE_SSH
-    if (!m_fileDock || !m_fileDock->isVisible() || !m_fileBrowser) {
-        return;
-    }
-    TerminalPane* pane = activePane();
-    auto* backend = pane ? qobject_cast<SshBackend*>(pane->session()->backend()) : nullptr;
-    if (!backend || backend->state() != SshBackend::State::Connected) {
-        if (!backend) {
-            statusBar()->showMessage(tr("The file browser shows the active SSH session"), 5000);
-        }
-        return;
-    }
-    m_fileBrowser->setExternalEditor(QString::fromStdString(m_context->settings().transfer.editor));
-    const SshPlan plan = backend->currentPlan();
-    if (m_fileBrowser->target() != plan.description || !m_fileBrowser->isConnected()) {
-        if (!m_fileBrowser->isBusy() || m_fileBrowser->target() != plan.description) {
-            m_fileBrowser->connectTo(plan, this);
-        }
-    } else {
-        followDirectory();
-    }
-#endif
 }

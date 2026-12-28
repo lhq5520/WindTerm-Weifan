@@ -180,6 +180,9 @@ QWidget* SettingsDialog::createWindowPage() {
         box->setChecked(on);
         return box;
     };
+    m_homeTab = check(tr("Show the home tab"), w.homeTab, QStringLiteral("homeTab"));
+    m_filesOnConnect = check(tr("Show the files of a server as soon as its session is connected"), w.filesOnConnect,
+                             QStringLiteral("filesOnConnect"));
     m_confirmPaste = check(tr("Show several lines of text before pasting them"), w.confirmMultilinePaste,
                            QStringLiteral("confirmPaste"));
     m_hidePointer = check(tr("Hide the mouse pointer while typing"), w.hidePointerWhileTyping,
@@ -229,6 +232,8 @@ QWidget* SettingsDialog::createWindowPage() {
     form->addRow(tr("Window theme:"), m_uiTheme);
     form->addRow(tr("Opacity:"), m_opacity);
     form->addRow(tr("Right click:"), m_rightClick);
+    form->addRow(m_homeTab);
+    form->addRow(m_filesOnConnect);
     form->addRow(m_confirmPaste);
     form->addRow(m_freeType);
     form->addRow(m_hidePointer);
@@ -530,6 +535,8 @@ Settings SettingsDialog::settings() const {
     WindowSettings& w = s.window;
     w.theme = static_cast<UiTheme>(m_uiTheme->currentData().toInt());
     w.opacity = m_opacity->value();
+    w.homeTab = m_homeTab->isChecked();
+    w.filesOnConnect = m_filesOnConnect->isChecked();
     w.rightClick = static_cast<RightClick>(m_rightClick->currentData().toInt());
     w.confirmMultilinePaste = m_confirmPaste->isChecked();
     w.hidePointerWhileTyping = m_hidePointer->isChecked();

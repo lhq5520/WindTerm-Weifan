@@ -54,7 +54,7 @@ SessionPanel::SessionPanel(AppContext* context, QWidget* parent)
     m_hint->setWordWrap(true);
     m_hint->setContentsMargins(6, 4, 6, 8);
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(4, 4, 4, 0);
+    layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(4);
     layout->addWidget(m_filter);
     layout->addWidget(m_tree, 1);

@@ -131,7 +131,7 @@ Status as of 2026-12-27. "Verified" means covered by automated tests on Linux x8
 
 ## Phase 8: parity with WindTerm and MobaXterm (done, 2026-12-27)
 
-- [x] **Window:** session side bar, tool bar, command palette, tab search, tab menu (rename, colour, duplicate, close others),
+- [x] **Window:** side bar (sessions, files, tools, macros), home tab, quick connect, terminal layouts, tool bar, command palette, tab search, tab menu (rename, colour, duplicate, close others),
       quick bar, command sender, macros, paste preview, focus mode, full screen, lock screen, light and
       dark window theme, opacity
 - [x] **Terminal:** local mode with vim keys, free type mode, timestamps, matching brackets, colours

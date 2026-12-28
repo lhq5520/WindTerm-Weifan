@@ -25,9 +25,10 @@ Theme makeTheme(std::string name, bool dark, std::uint32_t foreground, std::uint
 std::vector<Theme> createBuiltins() {
     std::vector<Theme> themes;
     {
-        Theme windterm;
-        windterm.name = std::string(kDefaultThemeName);
-        themes.push_back(windterm);
+        // Even in brightness on the dark background, also the blue that `ls` uses for directories.
+        themes.push_back(makeTheme(std::string(kDefaultThemeName), true, 0xD7DBE2, 0x1D1F24, 0xAEB6C2, 0x2F5480,
+                                   {0x2B2F36, 0xE5646A, 0x7CC36A, 0xDDB45A, 0x5CA8F5, 0xC27FE0, 0x4DBDC4, 0xC9CED6,
+                                    0x6B7482, 0xF58085, 0x9ADB88, 0xF0CB78, 0x82BFFF, 0xD7A0F0, 0x75D6DC, 0xFFFFFF}));
     }
     themes.push_back(makeTheme("Campbell", true, 0xCCCCCC, 0x0C0C0C, 0xFFFFFF, 0x264F78,
                                {0x0C0C0C, 0xC50F1F, 0x13A10E, 0xC19C00, 0x0037DA, 0x881798, 0x3A96DD, 0xCCCCCC,

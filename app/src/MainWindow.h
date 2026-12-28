@@ -29,8 +29,13 @@ class QMenu;
 class QuickBar;
 class QToolBar;
 class SessionPanel;
+class SideBar;
+class StartPage;
+struct SshPlan;
+class SshBackend;
 class SftpPanel;
 class QTabWidget;
+class QToolButton;
 class TerminalPane;
 class TerminalTab;
 class TerminalWidget;
@@ -138,7 +143,17 @@ public:
     CommandSender* commandSender() const { return m_sender; }
     QuickBar* quickBar() const { return m_quickBar; }
     QToolBar* toolBar() const { return m_toolBar; }
-    SessionPanel* sessionPanel() const { return m_sessionPanel; }
+    SideBar* sideBar() const { return m_sideBar; }
+    QDockWidget* sideDock() const { return m_sideDock; }
+    SessionPanel* sessionPanel() const;
+    StartPage* home() const { return m_home; }
+    // Adds the home tab (if the settings want one) as the first; the program does this at start.
+    void showHome(bool choose);
+    // Opens what was typed ("user@host", see wt::session::profileFromAddress()). False if it is no address.
+    bool quickConnect(const QString& address);
+    // Arranges terminals in the current tab: those of other tabs come first, then new local shells.
+    // `rows` = `columns` = 1 gives every other terminal a tab of its own.
+    void setLayout(int rows, int columns);
     QMenu* createPopupMenu() override;
     LockScreen* lockScreenWidget() const;
     bool canLockScreen() const;
@@ -169,7 +184,7 @@ private:
     void rebuildSessionsMenu();
     void rebuildThemeMenu();
     void reportError(const QString& message);
-    void syncFileBrowser();
+    void syncFiles(); // the files page shows what belongs to the active terminal
     void syncPaneActions();
     void broadcastFrom(TerminalPane* source, const QByteArray& bytes);
     void onPaneStarted(TerminalPane* pane);
@@ -179,7 +194,15 @@ private:
     void updateSettings(const std::function<void(wt::session::Settings&)>& change);
     void applyWindowSettings();
     void createToolBar();
-    void createSessionPanel();
+    void createSideBar();
+    void applyChrome();
+    bool filesShown() const;
+    void setSideBarShown(bool shown);
+    void showFiles(bool remote);
+    void syncFileActions();
+    void onSshConnected(TerminalPane* pane);
+    void disconnectUnusedBrowsers();
+    void updateStatus();
     void updateToolTips();
     void showPalette(QList<CommandPalette::Entry> entries, const QString& placeholder);
     void sendToTarget(const QByteArray& bytes, CommandSender::Target target);
@@ -197,20 +220,21 @@ private:
     Options m_options;
     AppContext* m_context; // outlives the window (or is owned by it, see the constructor)
     QTabWidget* m_tabs;
+    QToolButton* m_newTab = nullptr;
     TerminalPane* m_firstPane = nullptr;
     QHash<int, QAction*> m_actions;
     QMenu* m_sessionsMenu = nullptr;
     QMenu* m_themeMenu = nullptr;
     QString m_errorString;
-    QDockWidget* m_fileDock = nullptr;
-    SftpPanel* m_fileBrowser = nullptr;
+    SftpPanel* m_fileBrowser = nullptr; // the one of the active session
+    QHash<QString, SftpPanel*> m_browsers; // by target
+    QPointer<TerminalPane> m_filesPane; // the terminal the files page was synced with
     QLabel* m_broadcastLabel = nullptr;
     Broadcast m_broadcast = Broadcast::Off;
     bool m_closing = false;
 
     CommandPalette* m_palette = nullptr;
     QDockWidget* m_senderDock = nullptr;
-    QDockWidget* m_localDock = nullptr;
     LocalFilesPanel* m_localFiles = nullptr;
     QDockWidget* m_monitorDock = nullptr;
     MonitorPanel* m_monitor = nullptr;
@@ -222,8 +246,10 @@ private:
     CommandSender* m_sender = nullptr;
     QuickBar* m_quickBar = nullptr;
     QToolBar* m_toolBar = nullptr;
-    QDockWidget* m_sessionDock = nullptr;
-    SessionPanel* m_sessionPanel = nullptr;
+    QDockWidget* m_sideDock = nullptr;
+    SideBar* m_sideBar = nullptr;
+    StartPage* m_home = nullptr;
+    QLabel* m_statusLabel = nullptr;
     QPointer<LockScreen> m_lockScreen;
     QList<QPointer<QAction>> m_disabledByLock;
     QTimer m_idleTimer;
